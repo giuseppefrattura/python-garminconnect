@@ -239,4 +239,53 @@ class StrengthWorkoutServiceTest {
         assertNotNull(result.detail());
         verifyNoInteractions(workoutRepository);
     }
+
+    @Test
+    @DisplayName("getMuscleLoad aggregates completed sets, volumeKg, and incomplete sets per group and exercise")
+    void getMuscleLoadAggregatesVolumeAndIncompleteSets() {
+        LocalDate from = LocalDate.of(2026, 11, 1);
+        LocalDate to = LocalDate.of(2026, 11, 30);
+
+        StrengthWorkout inRange = new StrengthWorkout();
+        inRange.setActivityId(501L);
+        inRange.setWorkoutDate(LocalDate.of(2026, 11, 15));
+
+        StrengthWorkoutSet bench1 = new StrengthWorkoutSet(inRange, 1, "BENCH_PRESS", "Panca Piana", "Chest", 10, BigDecimal.valueOf(80.0));
+        StrengthWorkoutSet bench2 = new StrengthWorkoutSet(inRange, 2, "BENCH_PRESS", "Panca Piana", "Chest", 8, BigDecimal.valueOf(85.0));
+        StrengthWorkoutSet incomplete = new StrengthWorkoutSet(inRange, 3, "PUSH_UP", "", "Chest", 12, BigDecimal.ZERO);
+        inRange.addSet(bench1);
+        inRange.addSet(bench2);
+        inRange.addSet(incomplete);
+
+        StrengthWorkout outOfRange = new StrengthWorkout();
+        outOfRange.setActivityId(502L);
+        outOfRange.setWorkoutDate(LocalDate.of(2026, 10, 20));
+        outOfRange.addSet(new StrengthWorkoutSet(outOfRange, 1, "SQUAT", "Squat", "Legs", 5, BigDecimal.valueOf(100.0)));
+
+        when(workoutRepository.findAllByWorkoutDateBetweenOrderByWorkoutDateDescWorkoutTimeDesc(from, to))
+                .thenReturn(List.of(inRange, outOfRange));
+
+        List<StrengthWorkoutService.MuscleLoadEntry> entries = service.getMuscleLoad(from, to);
+
+        assertEquals(2, entries.size());
+
+        StrengthWorkoutService.MuscleLoadEntry benchEntry = entries.stream()
+                .filter(e -> "Panca Piana".equals(e.exercise()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(LocalDate.of(2026, 11, 15), benchEntry.date());
+        assertEquals(501L, benchEntry.activityId());
+        assertEquals("Chest", benchEntry.group());
+        assertEquals(2, benchEntry.sets());
+        assertEquals(0, benchEntry.incompleteSets());
+        assertEquals(1480.0, benchEntry.volumeKg());
+
+        StrengthWorkoutService.MuscleLoadEntry pushUpEntry = entries.stream()
+                .filter(e -> "PUSH_UP".equals(e.exercise()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, pushUpEntry.sets());
+        assertEquals(1, pushUpEntry.incompleteSets());
+        assertEquals(0.0, pushUpEntry.volumeKg());
+    }
 }

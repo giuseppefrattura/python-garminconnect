@@ -2,11 +2,13 @@ package it.giuseppefrattura.garminservice.scheduler;
 
 import it.giuseppefrattura.garminservice.model.SyncAuditLog;
 import it.giuseppefrattura.garminservice.repository.SyncAuditLogRepository;
+import it.giuseppefrattura.garminservice.service.CyclingService;
 import it.giuseppefrattura.garminservice.service.GarminHealthSyncService;
 import it.giuseppefrattura.garminservice.service.RunHrZoneService;
 import it.giuseppefrattura.garminservice.service.StrengthWorkoutService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -35,6 +37,7 @@ public class GarminSyncScheduler {
     private final SyncAuditLogRepository auditLogRepository;
     private final RestTemplate restTemplate;
     private final it.giuseppefrattura.garminservice.service.CustomMetricsService customMetricsService;
+    private final CyclingService cyclingService;
 
     @Value("${garmin.renpho.url:http://renpho-service:8082}")
     private String renphoServiceUrl = "http://renpho-service:8082";
@@ -42,17 +45,20 @@ public class GarminSyncScheduler {
     @Value("${garmin.hr-zones.default-days:14}")
     private int defaultDays;
 
+    @Autowired
     public GarminSyncScheduler(
             RunHrZoneService hrZoneService,
             StrengthWorkoutService strengthWorkoutService,
             GarminHealthSyncService healthSyncService,
             SyncAuditLogRepository auditLogRepository,
-            it.giuseppefrattura.garminservice.service.CustomMetricsService customMetricsService) {
+            it.giuseppefrattura.garminservice.service.CustomMetricsService customMetricsService,
+            CyclingService cyclingService) {
         this.hrZoneService = hrZoneService;
         this.strengthWorkoutService = strengthWorkoutService;
         this.healthSyncService = healthSyncService;
         this.auditLogRepository = auditLogRepository;
         this.customMetricsService = customMetricsService;
+        this.cyclingService = cyclingService;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(15000);
@@ -66,7 +72,7 @@ public class GarminSyncScheduler {
             GarminHealthSyncService healthSyncService,
             SyncAuditLogRepository auditLogRepository,
             RestTemplate restTemplate) {
-        this(hrZoneService, strengthWorkoutService, healthSyncService, auditLogRepository, restTemplate, null);
+        this(hrZoneService, strengthWorkoutService, healthSyncService, auditLogRepository, restTemplate, null, null);
     }
 
     GarminSyncScheduler(
@@ -76,12 +82,24 @@ public class GarminSyncScheduler {
             SyncAuditLogRepository auditLogRepository,
             RestTemplate restTemplate,
             it.giuseppefrattura.garminservice.service.CustomMetricsService customMetricsService) {
+        this(hrZoneService, strengthWorkoutService, healthSyncService, auditLogRepository, restTemplate, customMetricsService, null);
+    }
+
+    GarminSyncScheduler(
+            RunHrZoneService hrZoneService,
+            StrengthWorkoutService strengthWorkoutService,
+            GarminHealthSyncService healthSyncService,
+            SyncAuditLogRepository auditLogRepository,
+            RestTemplate restTemplate,
+            it.giuseppefrattura.garminservice.service.CustomMetricsService customMetricsService,
+            CyclingService cyclingService) {
         this.hrZoneService = hrZoneService;
         this.strengthWorkoutService = strengthWorkoutService;
         this.healthSyncService = healthSyncService;
         this.auditLogRepository = auditLogRepository;
         this.restTemplate = restTemplate;
         this.customMetricsService = customMetricsService;
+        this.cyclingService = cyclingService;
     }
 
     /**
@@ -160,6 +178,23 @@ public class GarminSyncScheduler {
         } catch (Exception e) {
             log.warn("[MIDNIGHT SYNC] Renpho service sync warning (service may be offline or locked): {}", e.getMessage());
             detailsBuilder.append("Renpho Sync Note: ").append(e.getMessage()).append(". ");
+        }
+
+        // 5. Sync Cycling Workouts (Garmin + Strava)
+        if (cyclingService != null) {
+            try {
+                log.info("[MIDNIGHT SYNC] 5/5 Syncing Garmin + Strava cycling workouts...");
+                Map<String, Object> cyclingResult = cyclingService.syncCyclingWorkouts(defaultDays, null);
+                Object cyclingDataObj = cyclingResult != null ? cyclingResult.get("data") : null;
+                if (cyclingDataObj instanceof Map<?, ?> cyclingData && cyclingData.get("savedCount") instanceof Number savedNum) {
+                    detailsBuilder.append("Cycling: ").append(savedNum.intValue()).append(" rides. ");
+                } else {
+                    detailsBuilder.append("Cycling synced. ");
+                }
+            } catch (Exception e) {
+                log.warn("[MIDNIGHT SYNC] Cycling sync warning: {}", e.getMessage());
+                detailsBuilder.append("Cycling Sync Note: ").append(e.getMessage()).append(". ");
+            }
         }
 
         // Finalize Audit Log

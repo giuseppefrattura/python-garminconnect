@@ -107,4 +107,31 @@ class GarminSyncSchedulerTest {
         assertEquals("PARTIAL", log.getStatus());
         assertTrue(log.getDetails().contains("Garmin API down"));
     }
+
+    @Test
+    void testPerformMidnightSync_WithCyclingService() {
+        it.giuseppefrattura.garminservice.service.CyclingService cyclingService =
+                mock(it.giuseppefrattura.garminservice.service.CyclingService.class);
+        GarminSyncScheduler schedulerWithCycling = new GarminSyncScheduler(
+                hrZoneService,
+                strengthWorkoutService,
+                healthSyncService,
+                auditLogRepository,
+                restTemplate,
+                customMetricsService,
+                cyclingService
+        );
+        when(strengthWorkoutService.syncStrengthWorkouts(anyInt())).thenReturn(1);
+        when(hrZoneService.persistRunHrZones(anyInt())).thenReturn(Map.of("status", "success"));
+        when(healthSyncService.syncRecentHealthMetrics(anyInt())).thenReturn(Map.of("syncedDays", 3));
+        when(cyclingService.syncCyclingWorkouts(anyInt(), isNull()))
+                .thenReturn(Map.of("status", "success", "data", Map.of("savedCount", 4)));
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(), any(ParameterizedTypeReference.class)))
+                .thenReturn(new ResponseEntity<>(Map.of("syncedCount", 1), HttpStatus.OK));
+
+        SyncAuditLog log = schedulerWithCycling.performMidnightSync("TEST", "MIDNIGHT_TEST");
+
+        assertEquals("SUCCESS", log.getStatus());
+        assertTrue(log.getDetails().contains("Cycling: 4 rides"));
+    }
 }

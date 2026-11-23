@@ -1995,6 +1995,64 @@
         .plate-5  { height: 52px; width: 14px; background: #f8fafc; color: #000; }
         .plate-2_5{ height: 42px; width: 12px; background: #1e293b; border: 1px solid #475569; }
         .plate-1_25{ height: 34px; width: 10px; background: #94a3b8; color: #000; }
+
+        /* --- Cycling Dashboard Styles --- */
+        .tabs-navigation { flex-wrap: wrap; }
+        .cycling-charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2.5rem;
+        }
+        .cycling-source-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            white-space: nowrap;
+        }
+        .cycling-source-badge.garmin {
+            background: rgba(59, 130, 246, 0.16);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+        }
+        .cycling-source-badge.strava {
+            background: rgba(249, 115, 22, 0.18);
+            color: #fb923c;
+            border: 1px solid rgba(249, 115, 22, 0.4);
+        }
+        .cycling-source-badge.both {
+            background: rgba(16, 185, 129, 0.18);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+        .cycling-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0.4rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            border: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.04);
+            color: #cbd5e1;
+        }
+        .cycling-select {
+            background: rgba(17, 24, 39, 0.9);
+            color: #f3f4f6;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 0.5rem 0.8rem;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            font-family: inherit;
+            outline: none;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -2042,6 +2100,9 @@
             <button class="tab-btn active" id="tabBtnGarmin" onclick="switchTab('garmin')">
                 <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                 🏃 Garmin Analytics
+            </button>
+            <button class="tab-btn" id="tabBtnCycling" onclick="switchTab('cycling')">
+                🚴 Ciclismo
             </button>
             <button class="tab-btn" id="tabBtnHealth" onclick="switchTab('health')">
                 <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
@@ -3204,6 +3265,21 @@
                     </div>
                 </div>
 
+                <div class="chart-card" id="muscleLoadCard">
+                    <div class="chart-header" style="display:flex; flex-wrap:wrap; gap:1rem; justify-content:space-between;">
+                        <div class="chart-title">Carico per gruppo muscolare</div>
+                        <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+                            <label>Gruppo <select id="muscleLoadGroup" onchange="renderMuscleLoad()"></select></label>
+                            <label>Andamento <select id="muscleLoadPeriod" onchange="renderMuscleLoad()"><option value="week">Settimanale</option><option value="month">Mensile</option></select></label>
+                        </div>
+                    </div>
+                    <p style="color:var(--text-muted); font-size:0.85rem;">Volume = peso registrato × ripetizioni. Il gruppo è quello assegnato alla serie.</p>
+                    <div id="muscleLoadStatus" role="status">Caricamento dati...</div>
+                    <div id="muscleLoadSummary" style="display:flex; flex-wrap:wrap; gap:1rem;"></div>
+                    <div class="chart-container" style="height:260px;"><canvas id="muscleLoadChart" aria-label="Andamento del volume per gruppo muscolare" role="img"></canvas></div>
+                    <div id="muscleLoadExercises" style="margin-top:1rem;"></div>
+                </div>
+
                 <!-- Exercise progression curve (Line Chart) -->
                 <div class="chart-card">
                     <div class="chart-header" style="flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center; width: 100%;">
@@ -3324,6 +3400,137 @@
                 </table></div>
             </div>
         </section>
+        <div id="cyclingTabContent" style="display: none;">
+            <!-- Cycling Control Panel -->
+            <div class="tab-control-panel" style="flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; align-items: center;">
+                <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                    <span class="cycling-status-pill" id="cyclingGarminStatusPill">🟢 Garmin Connect: Attivo</span>
+                    <span class="cycling-status-pill" id="cyclingStravaStatusPill">🟠 Strava API: Verifica...</span>
+                    <span class="cycling-status-pill" id="cyclingFtpWkgBadge" style="color: #a5b4fc; border-color: rgba(99, 102, 241, 0.35);">⚡ FTP: 200 W (— W/kg)</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                    <div class="input-group">
+                        <label for="cyclingSyncDaysInput">Finestra:</label>
+                        <input type="number" id="cyclingSyncDaysInput" value="30" min="1" max="365">
+                        <span style="color: var(--text-muted); font-size: 0.8rem; padding-right: 0.5rem;">gg</span>
+                    </div>
+                    <div class="input-group">
+                        <label for="cyclingFtpInput">FTP (W):</label>
+                        <input type="number" id="cyclingFtpInput" value="200" min="50" max="600">
+                    </div>
+                    <button class="btn btn-secondary" onclick="updateCyclingFtp()" title="Aggiorna FTP e ricalcola IF / TSS">Salva FTP</button>
+                    <select id="cyclingSourceFilter" class="cycling-select" onchange="onCyclingFilterChange()">
+                        <option value="ALL">Tutte le fonti</option>
+                        <option value="BOTH">Solo Unite (Garmin + Strava)</option>
+                        <option value="GARMIN">Solo Garmin</option>
+                        <option value="STRAVA">Solo Strava</option>
+                    </select>
+                    <select id="cyclingMonthFilter" class="cycling-select" onchange="onCyclingFilterChange()">
+                        <option value="all">Tutti i mesi</option>
+                    </select>
+                    <button class="btn" onclick="syncCyclingData()">
+                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.228 10H18M9 11l3-3 3 3m-3-3v12" /></svg>
+                        Sync Garmin + Strava
+                    </button>
+                    <button class="btn btn-secondary" onclick="fetchCyclingData()">Aggiorna</button>
+                </div>
+            </div>
+
+            <!-- Cycling KPI Cards -->
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">Distanza & Tempo</div>
+                    <div class="metric-value" id="cycCardDistance">0<span class="metric-unit">km</span></div>
+                    <div class="metric-footer" id="cycCardDistanceFooter">0 uscite · 0.0 h in movimento</div>
+                </div>
+                <div class="metric-card" style="border-color: rgba(16, 185, 129, 0.2);">
+                    <div class="metric-label">Dislivello D+ & VAM</div>
+                    <div class="metric-value" id="cycCardElevation" style="color: var(--success);">0<span class="metric-unit" style="color: var(--success);">m</span></div>
+                    <div class="metric-footer" id="cycCardElevationFooter">VAM media: — m/h · Max uscita: 0 m</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Velocità & Cadenza</div>
+                    <div class="metric-value" id="cycCardSpeed">—<span class="metric-unit">km/h</span></div>
+                    <div class="metric-footer" id="cycCardSpeedFooter">Picco: — km/h · Cadenza: — rpm</div>
+                </div>
+                <div class="metric-card" style="border-color: rgba(168, 85, 247, 0.25);">
+                    <div class="metric-label">Potenza Normalizzata (NP)</div>
+                    <div class="metric-value" id="cycCardPower" style="color: #c084fc;">—<span class="metric-unit" style="color: #c084fc;">W</span></div>
+                    <div class="metric-footer" id="cycCardPowerFooter">Media: — W · W/kg: — · VI: —</div>
+                </div>
+                <div class="metric-card" style="border-color: rgba(249, 115, 22, 0.25);">
+                    <div class="metric-label">Carico (TSS / IF / kJ)</div>
+                    <div class="metric-value" id="cycCardLoad" style="color: #fb923c;">0<span class="metric-unit" style="color: #fb923c;">TSS</span></div>
+                    <div class="metric-footer" id="cycCardLoadFooter">TSS medio: — · IF: — · Lavoro: 0 kJ</div>
+                </div>
+                <div class="metric-card" style="border-color: rgba(239, 68, 68, 0.22);">
+                    <div class="metric-label">Cardio & Relative Effort</div>
+                    <div class="metric-value" id="cycCardHr" style="color: #f87171;">—<span class="metric-unit" style="color: #f87171;">bpm</span></div>
+                    <div class="metric-footer" id="cycCardHrFooter">Max FC: — · Suffer: 0 · Calorie: 0 kcal</div>
+                </div>
+            </div>
+
+            <!-- Cycling Charts -->
+            <div class="cycling-charts-grid">
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <div class="chart-title"><span style="color: #38bdf8;">●</span> Distanza (km), D+ (m) & Velocità (km/h)</div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="cyclingDistanceElevationChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <div class="chart-title"><span style="color: #c084fc;">●</span> Potenza Normalizzata (NP W) & TSS</div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="cyclingPowerTssChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <div class="chart-title"><span style="color: var(--success);">●</span> Zone Cardio Ciclismo (Z1 - Z5)</div>
+                    </div>
+                    <div class="chart-container" style="max-height: 300px; display: flex; justify-content: center; align-items: center;">
+                        <canvas id="cyclingHrZonesChart" style="max-width: 260px; max-height: 260px;"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cycling Workouts Table -->
+            <div class="table-card">
+                <div class="chart-header" style="margin-bottom: 0;">
+                    <div class="chart-title">🚴 Storico Allenamenti Ciclismo (Garmin Connect + Strava Unificati)</div>
+                    <div id="cyclingSourceBreakdownText" style="font-size: 0.82rem; color: var(--text-muted);">—</div>
+                </div>
+                <div class="table-container">
+                    <table id="cyclingWorkoutsTable">
+                        <thead>
+                            <tr>
+                                <th>Data / Ora</th>
+                                <th>Fonte</th>
+                                <th>Uscita & Bici</th>
+                                <th>Distanza / Tempo</th>
+                                <th>D+ / VAM</th>
+                                <th>Velocità / Cad.</th>
+                                <th>Cardio & Zone</th>
+                                <th>Potenza (Avg / NP / Max)</th>
+                                <th>TSS / IF / VI / kJ / Effort</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cyclingWorkoutsTableBody">
+                            <tr>
+                                <td colspan="9" class="empty-state">
+                                    <h3>Nessuna uscita di ciclismo caricata</h3>
+                                    <p>Premi "Sync Garmin + Strava" per importare gli allenamenti ciclistici.</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
         <div id="healthTabContent" style="display: none;">
             <!-- Health Control Panel -->
             <div class="config-panel" style="margin-bottom: 2rem; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
@@ -3806,6 +4013,10 @@
         let cumulativeChart = null;
         let weeklyVolumeChartInstance = null;
         let progressionChartInstance = null;
+        let cyclingDistanceChartInstance = null;
+        let cyclingPowerChartInstance = null;
+        let cyclingZonesChartInstance = null;
+        let cyclingOverviewCache = null;
         let allRunRecords = [];
         let selectedHrMonth = 'current';
 
@@ -4336,11 +4547,359 @@
             }
         }
 
+        // ====================================================================
+        // Cycling Dashboard (Garmin Connect + Strava)
+        // ====================================================================
+        async function fetchCyclingData() {
+            try {
+                const response = await fetch("/api/cycling/overview", { headers: getAuthHeaders() });
+                if (response.status === 401) {
+                    showToast("Unauthorized: X-API-Key mancante o non valida.", "error");
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                cyclingOverviewCache = await response.json();
+                populateCyclingMonthFilter(cyclingOverviewCache.workouts || []);
+                renderCyclingHeaderStatus(cyclingOverviewCache);
+                applyCyclingFiltersAndRender();
+            } catch (err) {
+                console.error("Failed to fetch cycling overview:", err);
+                showToast("Errore caricamento dati ciclismo.", "error");
+            }
+        }
+
+        async function syncCyclingData() {
+            const days = Number(document.getElementById("cyclingSyncDaysInput")?.value) || 30;
+            const ftp = Number(document.getElementById("cyclingFtpInput")?.value) || 200;
+            toggleLoader(true, `Sincronizzazione ciclismo Garmin + Strava (ultimi ${days} giorni)...`);
+            try {
+                const response = await fetch(`/api/cycling/sync?days=${days}&ftp=${ftp}`, {
+                    method: "POST",
+                    headers: getAuthHeaders()
+                });
+                toggleLoader(false);
+                if (!response.ok) {
+                    showToast(`Sync ciclismo fallito (HTTP ${response.status}).`, "error");
+                    return;
+                }
+                const res = await response.json();
+                const d = res.data || {};
+                showToast(
+                    `Sync ciclismo OK: ${d.savedCount || 0} uscite salvate (${d.mergedCount || 0} unite Garmin+Strava).`,
+                    "success"
+                );
+                await fetchCyclingData();
+            } catch (err) {
+                console.error("Cycling sync error:", err);
+                toggleLoader(false);
+                showToast("Errore di rete durante la sincronizzazione ciclismo.", "error");
+            }
+        }
+
+        async function updateCyclingFtp() {
+            const ftp = Math.round(Number(document.getElementById("cyclingFtpInput")?.value) || 0);
+            if (ftp < 50 || ftp > 600) {
+                showToast("Inserisci un valore FTP valido tra 50 e 600 Watt.", "error");
+                return;
+            }
+            toggleLoader(true, `Aggiornamento FTP a ${ftp} W e ricalcolo IF / TSS...`);
+            try {
+                const response = await fetch(`/api/cycling/ftp?ftpWatts=${ftp}`, {
+                    method: "POST",
+                    headers: getAuthHeaders()
+                });
+                toggleLoader(false);
+                if (!response.ok) {
+                    showToast(`Aggiornamento FTP fallito (HTTP ${response.status}).`, "error");
+                    return;
+                }
+                cyclingOverviewCache = await response.json();
+                renderCyclingHeaderStatus(cyclingOverviewCache);
+                applyCyclingFiltersAndRender();
+                showToast(`FTP aggiornata a ${ftp} W.`, "success");
+            } catch (err) {
+                console.error("FTP update error:", err);
+                toggleLoader(false);
+                showToast("Errore di rete durante l'aggiornamento FTP.", "error");
+            }
+        }
+
+        function onCyclingFilterChange() {
+            applyCyclingFiltersAndRender();
+        }
+
+        function renderCyclingHeaderStatus(data) {
+            const stravaPill = document.getElementById("cyclingStravaStatusPill");
+            if (stravaPill) {
+                stravaPill.textContent = data.stravaConfigured
+                    ? "🟠 Strava API: Connesso"
+                    : "⚪ Strava API: Non configurato (.env)";
+            }
+            const ftpInput = document.getElementById("cyclingFtpInput");
+            if (ftpInput && data.ftpWatts) {
+                ftpInput.value = data.ftpWatts;
+            }
+            const ftpBadge = document.getElementById("cyclingFtpWkgBadge");
+            if (ftpBadge) {
+                const wkgText = data.ftpWattsPerKg != null ? `${data.ftpWattsPerKg.toFixed(2)} W/kg` : "peso Renpho n.d.";
+                ftpBadge.textContent = `⚡ FTP: ${data.ftpWatts || 200} W (${wkgText})`;
+            }
+        }
+
+        function populateCyclingMonthFilter(workouts) {
+            const select = document.getElementById("cyclingMonthFilter");
+            if (!select) return;
+            const prevValue = select.value || "all";
+            const months = new Set();
+            workouts.forEach(w => {
+                if (w.workoutDate && w.workoutDate.length >= 7) {
+                    months.add(w.workoutDate.substring(0, 7));
+                }
+            });
+            let html = '<option value="all">Tutti i mesi</option>';
+            Array.from(months).sort().reverse().forEach(m => {
+                html += `<option value="${m}">${formatMonthLabel(m)}</option>`;
+            });
+            select.innerHTML = html;
+            if (Array.from(months).includes(prevValue) || prevValue === "all") {
+                select.value = prevValue;
+            }
+        }
+
+        function applyCyclingFiltersAndRender() {
+            if (!cyclingOverviewCache) return;
+            const allWorkouts = cyclingOverviewCache.workouts || [];
+            const sourceFilter = document.getElementById("cyclingSourceFilter")?.value || "ALL";
+            const monthFilter = document.getElementById("cyclingMonthFilter")?.value || "all";
+
+            const filtered = allWorkouts.filter(w => {
+                const matchesSource = sourceFilter === "ALL" || w.source === sourceFilter;
+                const matchesMonth = monthFilter === "all" || (w.workoutDate && w.workoutDate.startsWith(monthFilter));
+                return matchesSource && matchesMonth;
+            });
+
+            renderCyclingKpiCards(filtered, cyclingOverviewCache.riderWeightKg);
+            renderCyclingCharts(filtered);
+            renderCyclingTable(filtered);
+        }
+
+        function computeFilteredCyclingStats(workouts, riderWeightKg) {
+            const posAvg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+            const validNums = (fn) => workouts.map(fn).filter(v => v != null && Number.isFinite(v) && v > 0);
+            const sumNums = (fn) => workouts.reduce((acc, w) => acc + (Number(fn(w)) || 0), 0);
+
+            const speeds = validNums(w => Number(w.avgSpeedKmh));
+            const maxSpeed = Math.max(0, ...workouts.map(w => Number(w.maxSpeedKmh) || 0));
+            const cadences = validNums(w => Number(w.avgCadenceRpm));
+            const maxCadence = Math.max(0, ...workouts.map(w => Number(w.maxCadenceRpm) || 0));
+            const hrs = validNums(w => Number(w.avgHrBpm));
+            const maxHr = Math.max(0, ...workouts.map(w => Number(w.maxHrBpm) || 0));
+            const avgPwrs = validNums(w => Number(w.avgPowerWatts));
+            const nps = validNums(w => Number(w.normalizedPowerWatts));
+            const ifs = validNums(w => Number(w.intensityFactor));
+            const vis = validNums(w => Number(w.variabilityIndex));
+            const tsss = validNums(w => Number(w.trainingStressScore));
+            const vams = validNums(w => Number(w.vamMh));
+            const avgNp = posAvg(nps);
+
+            return {
+                count: workouts.length,
+                totalDist: sumNums(w => w.distanceKm),
+                totalElev: sumNums(w => w.elevationGainM),
+                maxElev: Math.max(0, ...workouts.map(w => Number(w.elevationGainM) || 0)),
+                totalMovingHours: sumNums(w => w.movingDurationSec) / 3600.0,
+                totalWorkKj: sumNums(w => w.workKj),
+                totalCalories: sumNums(w => w.calories),
+                totalSuffer: sumNums(w => w.sufferScore),
+                totalTss: sumNums(w => w.trainingStressScore),
+                avgTss: posAvg(tsss),
+                avgSpeed: posAvg(speeds),
+                maxSpeed: maxSpeed > 0 ? maxSpeed : null,
+                avgCadence: posAvg(cadences),
+                maxCadence: maxCadence > 0 ? maxCadence : null,
+                avgHr: posAvg(hrs),
+                maxHr: maxHr > 0 ? maxHr : null,
+                avgPower: posAvg(avgPwrs),
+                avgNp: avgNp,
+                avgNpWkg: (avgNp != null && riderWeightKg > 0) ? (avgNp / riderWeightKg) : null,
+                avgIf: posAvg(ifs),
+                avgVi: posAvg(vis),
+                avgVam: posAvg(vams),
+                counts: {
+                    GARMIN: workouts.filter(w => w.source === "GARMIN").length,
+                    STRAVA: workouts.filter(w => w.source === "STRAVA").length,
+                    BOTH: workouts.filter(w => w.source === "BOTH").length
+                }
+            };
+        }
+
+        function renderCyclingKpiCards(workouts, riderWeightKg) {
+            const s = computeFilteredCyclingStats(workouts, riderWeightKg);
+            const fmt = (val, d = 1) => val != null ? val.toFixed(d) : "—";
+
+            document.getElementById("cycCardDistance").innerHTML = `${s.totalDist.toFixed(1)}<span class="metric-unit">km</span>`;
+            document.getElementById("cycCardDistanceFooter").innerText =
+                `${s.count} uscite · ${s.totalMovingHours.toFixed(1)} h in movimento (G:${s.counts.GARMIN} S:${s.counts.STRAVA} U:${s.counts.BOTH})`;
+
+            document.getElementById("cycCardElevation").innerHTML = `${Math.round(s.totalElev).toLocaleString('it-IT')}<span class="metric-unit" style="color: var(--success);">m</span>`;
+            document.getElementById("cycCardElevationFooter").innerText =
+                `VAM media: ${s.avgVam != null ? Math.round(s.avgVam) + " m/h" : "—"} · Max uscita: ${Math.round(s.maxElev)} m`;
+
+            document.getElementById("cycCardSpeed").innerHTML = `${fmt(s.avgSpeed, 1)}<span class="metric-unit">km/h</span>`;
+            document.getElementById("cycCardSpeedFooter").innerText =
+                `Picco: ${fmt(s.maxSpeed, 1)} km/h · Cad: ${s.avgCadence != null ? Math.round(s.avgCadence) : "—"} / ${s.maxCadence != null ? s.maxCadence : "—"} rpm`;
+
+            document.getElementById("cycCardPower").innerHTML = `${s.avgNp != null ? Math.round(s.avgNp) : "—"}<span class="metric-unit" style="color: #c084fc;">W</span>`;
+            document.getElementById("cycCardPowerFooter").innerText =
+                `Avg: ${s.avgPower != null ? Math.round(s.avgPower) + "W" : "—"} · ${fmt(s.avgNpWkg, 2)} W/kg · VI: ${fmt(s.avgVi, 2)}`;
+
+            document.getElementById("cycCardLoad").innerHTML = `${Math.round(s.totalTss)}<span class="metric-unit" style="color: #fb923c;">TSS</span>`;
+            document.getElementById("cycCardLoadFooter").innerText =
+                `TSS med: ${fmt(s.avgTss, 0)} · IF: ${fmt(s.avgIf, 2)} · ${Math.round(s.totalWorkKj).toLocaleString('it-IT')} kJ`;
+
+            document.getElementById("cycCardHr").innerHTML = `${s.avgHr != null ? Math.round(s.avgHr) : "—"}<span class="metric-unit" style="color: #f87171;">bpm</span>`;
+            document.getElementById("cycCardHrFooter").innerText =
+                `Max FC: ${s.maxHr != null ? s.maxHr + " bpm" : "—"} · Suffer: ${s.totalSuffer} · ${s.totalCalories.toLocaleString('it-IT')} kcal`;
+
+            const breakdownEl = document.getElementById("cyclingSourceBreakdownText");
+            if (breakdownEl) {
+                breakdownEl.innerText = `Unite (Garmin+Strava): ${s.counts.BOTH} · Solo Garmin: ${s.counts.GARMIN} · Solo Strava: ${s.counts.STRAVA}`;
+            }
+        }
+
+        function renderCyclingCharts(workouts) {
+            if (cyclingDistanceChartInstance) cyclingDistanceChartInstance.destroy();
+            if (cyclingPowerChartInstance) cyclingPowerChartInstance.destroy();
+            if (cyclingZonesChartInstance) cyclingZonesChartInstance.destroy();
+            if (typeof Chart === "undefined") return;
+
+            const chrono = [...workouts].reverse();
+            const labels = chrono.map(w => w.workoutDate || "");
+
+            cyclingDistanceChartInstance = new Chart(document.getElementById("cyclingDistanceElevationChart"), {
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { type: "bar", label: "Distanza (km)", data: chrono.map(w => Number(w.distanceKm || 0)), backgroundColor: "rgba(56, 189, 248, 0.7)", yAxisID: "y" },
+                        { type: "line", label: "Dislivello D+ (m)", data: chrono.map(w => Number(w.elevationGainM || 0)), borderColor: "#10b981", backgroundColor: "rgba(16, 185, 129, 0.15)", tension: 0.3, yAxisID: "y1" },
+                        { type: "line", label: "Vel. Media (km/h)", data: chrono.map(w => w.avgSpeedKmh != null ? Number(w.avgSpeedKmh) : null), borderColor: "#f59e0b", tension: 0.3, yAxisID: "y2" }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, position: "left", title: { display: true, text: "km" } },
+                        y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "D+ (m)" } },
+                        y2: { display: false, beginAtZero: true }
+                    }
+                }
+            });
+
+            cyclingPowerChartInstance = new Chart(document.getElementById("cyclingPowerTssChart"), {
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { type: "bar", label: "TSS", data: chrono.map(w => w.trainingStressScore != null ? Number(w.trainingStressScore) : 0), backgroundColor: "rgba(249, 115, 22, 0.65)", yAxisID: "y" },
+                        { type: "line", label: "NP (W)", data: chrono.map(w => w.normalizedPowerWatts != null ? Number(w.normalizedPowerWatts) : null), borderColor: "#c084fc", tension: 0.3, yAxisID: "y1" },
+                        { type: "line", label: "Avg W", data: chrono.map(w => w.avgPowerWatts != null ? Number(w.avgPowerWatts) : null), borderColor: "#6366f1", borderDash: [4, 4], tension: 0.3, yAxisID: "y1" }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, position: "left", title: { display: true, text: "TSS" } },
+                        y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "Watt" } }
+                    }
+                }
+            });
+
+            const zoneSums = [1, 2, 3, 4, 5].map(idx =>
+                workouts.reduce((acc, w) => acc + (Number(w[`zone${idx}Mins`]) || 0), 0)
+            );
+            cyclingZonesChartInstance = new Chart(document.getElementById("cyclingHrZonesChart"), {
+                type: "doughnut",
+                data: {
+                    labels: ["Z1 Recovery", "Z2 Aerobic", "Z3 Tempo", "Z4 Threshold", "Z5 Anaerobic"],
+                    datasets: [{
+                        data: zoneSums,
+                        backgroundColor: ["#3b82f6", "#10b981", "#eab308", "#f97316", "#ef4444"],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", boxWidth: 12 } } }
+                }
+            });
+        }
+
+        function formatDurationHms(seconds) {
+            const total = Math.round(Number(seconds) || 0);
+            if (total <= 0) return "—";
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+        }
+
+        function renderCyclingSourceBadge(source) {
+            if (source === "BOTH") {
+                return '<span class="cycling-source-badge both">🟢 Garmin + Strava</span>';
+            }
+            if (source === "STRAVA") {
+                return '<span class="cycling-source-badge strava">🟠 Strava</span>';
+            }
+            return '<span class="cycling-source-badge garmin">🔵 Garmin</span>';
+        }
+
+        function renderCyclingTable(workouts) {
+            const tbody = document.getElementById("cyclingWorkoutsTableBody");
+            if (!tbody) return;
+            if (!workouts || workouts.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" class="empty-state"><h3>Nessuna uscita trovata</h3><p>Modifica i filtri o esegui "Sync Garmin + Strava".</p></td></tr>';
+                return;
+            }
+            tbody.innerHTML = workouts.map(w => {
+                const dist = w.distanceKm != null ? `${Number(w.distanceKm).toFixed(1)} km` : "—";
+                const moving = formatDurationHms(w.movingDurationSec);
+                const elev = w.elevationGainM != null ? `${Math.round(Number(w.elevationGainM))} m` : "—";
+                const vam = w.vamMh != null ? `${w.vamMh} m/h` : "—";
+                const spd = w.avgSpeedKmh != null ? `${Number(w.avgSpeedKmh).toFixed(1)} km/h` : "—";
+                const maxSpd = w.maxSpeedKmh != null ? `${Number(w.maxSpeedKmh).toFixed(1)}` : "—";
+                const cad = w.avgCadenceRpm != null ? `${w.avgCadenceRpm}${w.maxCadenceRpm ? "/" + w.maxCadenceRpm : ""} rpm` : "—";
+                const hrText = w.avgHrBpm != null ? `${w.avgHrBpm}${w.maxHrBpm ? "/" + w.maxHrBpm : ""} bpm` : "—";
+                const z2z4 = `Z2:${Number(w.zone2Mins || 0).toFixed(0)}m Z4:${Number(w.zone4Mins || 0).toFixed(0)}m`;
+                const pwrText = w.normalizedPowerWatts != null
+                    ? `Avg ${w.avgPowerWatts || "—"}W · NP ${w.normalizedPowerWatts}W${w.maxPowerWatts ? " · Peak " + w.maxPowerWatts + "W" : ""}`
+                    : "—";
+                const wkgText = w.npWattsPerKg != null ? `${Number(w.npWattsPerKg).toFixed(2)} W/kg` : "";
+                const loadText = `TSS ${w.trainingStressScore != null ? Number(w.trainingStressScore).toFixed(0) : "—"} · IF ${w.intensityFactor != null ? Number(w.intensityFactor).toFixed(2) : "—"} · VI ${w.variabilityIndex != null ? Number(w.variabilityIndex).toFixed(2) : "—"}`;
+                const extraLoad = `${w.workKj != null ? Math.round(Number(w.workKj)) + " kJ" : "—"} · Suffer ${w.sufferScore != null ? w.sufferScore : "—"} · ${w.calories != null ? w.calories + " kcal" : "—"}`;
+                const gearInfo = w.gearName ? ` · 🚲 ${escapeHtml(w.gearName)}` : "";
+                return `<tr>
+                    <td style="color: white; font-weight: 500;">${escapeHtml(w.workoutDate || "")}<div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(w.workoutTime || "")}</div></td>
+                    <td>${renderCyclingSourceBadge(w.source)}</td>
+                    <td><strong style="color: var(--primary);">${escapeHtml(w.activityName || "Cycling")}</strong><div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(w.sportType || "")}${gearInfo}</div></td>
+                    <td><strong style="color: white;">${dist}</strong><div style="font-size: 0.75rem; color: var(--text-muted);">${moving}</div></td>
+                    <td><strong style="color: var(--success);">${elev}</strong><div style="font-size: 0.75rem; color: var(--text-muted);">VAM: ${vam}</div></td>
+                    <td>${spd} <span style="font-size: 0.75rem; color: var(--text-muted);">(max ${maxSpd})</span><div style="font-size: 0.75rem; color: var(--text-muted);">${cad}</div></td>
+                    <td>${hrText}<div style="font-size: 0.72rem; color: var(--text-muted);">${z2z4}</div></td>
+                    <td>${pwrText}${wkgText ? `<div style="font-size: 0.75rem; color: #c084fc;">${wkgText}</div>` : ""}</td>
+                    <td><div style="font-size: 0.8rem; color: #fb923c;">${loadText}</div><div style="font-size: 0.72rem; color: var(--text-muted);">${extraLoad}</div></td>
+                </tr>`;
+            }).join("");
+        }
+
         function switchTab(tab) {
             triggerHaptic(25);
 
             const tabConfig = {
                 garmin: { btn: "tabBtnGarmin", nav: "bNavGarmin", content: "garminTabContent", onActivate: () => fetchDatabaseData() },
+                cycling: { btn: "tabBtnCycling", nav: "bNavCycling", content: "cyclingTabContent", onActivate: () => fetchCyclingData() },
                 health: { btn: "tabBtnHealth", nav: "bNavHealth", content: "healthTabContent", onActivate: () => fetchHealthData() },
                 personal: { btn: "tabBtnPersonal", nav: "bNavPersonal", content: "personalTabContent", onActivate: () => { if (!personalLoaded) loadPersonalWellness(7); } },
                 renpho: { btn: "tabBtnRenpho", nav: "bNavRenpho", content: "renphoTabContent", onActivate: () => fetchRenphoData() },
@@ -4776,6 +5335,7 @@
                 
                 // Fetch weekly history, list of unique exercises, and Trophy Room
                 await fetchWeeklyVolumeData();
+                await fetchMuscleLoad();
                 await fetchExercisesList();
                 await fetchTrophyRoom();
                 
@@ -5076,6 +5636,91 @@
             "Forearms": "#6366f1",
             "Back/Legs (Posterior Chain)": "#06b6d4"
         };
+
+        let muscleLoadRows = [];
+        let muscleLoadChart = null;
+        const loadDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        const loadKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        const loadAdd = (d, n) => { const x = loadDay(d); x.setDate(x.getDate()+n); return x; };
+        const loadMonday = d => loadAdd(d, -((d.getDay()+6)%7));
+        const loadNumber = n => new Intl.NumberFormat('it-IT', {maximumFractionDigits: 1}).format(n);
+        const loadDate = d => d.toLocaleDateString('it-IT');
+
+        async function fetchMuscleLoad() {
+            const status = document.getElementById('muscleLoadStatus');
+            status.textContent = 'Caricamento dati...';
+            const today = loadDay(new Date());
+            const from = new Date(today.getFullYear(), today.getMonth()-12, 1);
+            try {
+                const response = await fetch(`/api/muscle-load?from=${loadKey(from)}&to=${loadKey(today)}`, {headers:getAuthHeaders()});
+                if (!response.ok) throw new Error('Errore API');
+                const result = await response.json();
+                if (result.status !== 'success' || !Array.isArray(result.data)) throw new Error('Risposta non valida');
+                muscleLoadRows = result.data;
+                const select = document.getElementById('muscleLoadGroup');
+                const previous = select.value;
+                select.replaceChildren();
+                [...new Set(muscleLoadRows.map(r => r.group))].sort((a,b) => a.localeCompare(b)).forEach(group => {
+                    const option = document.createElement('option'); option.value = group;
+                    option.textContent = muscleGroupLabels[group] || group; select.appendChild(option);
+                });
+                if ([...select.options].some(o => o.value === previous)) select.value = previous;
+                renderMuscleLoad();
+            } catch (error) {
+                muscleLoadRows = [];
+                document.getElementById('muscleLoadSummary').replaceChildren();
+                document.getElementById('muscleLoadExercises').replaceChildren();
+                if (muscleLoadChart) { muscleLoadChart.destroy(); muscleLoadChart = null; }
+                status.textContent = 'Impossibile caricare il carico muscolare. Riprova aggiornando gli allenamenti.';
+            }
+        }
+
+        function renderMuscleLoad() {
+            const group = document.getElementById('muscleLoadGroup').value;
+            const status = document.getElementById('muscleLoadStatus');
+            const summary = document.getElementById('muscleLoadSummary');
+            const exercises = document.getElementById('muscleLoadExercises');
+            summary.replaceChildren(); exercises.replaceChildren();
+            if (muscleLoadChart) { muscleLoadChart.destroy(); muscleLoadChart = null; }
+            if (!group) { status.textContent = 'Nessun dato di allenamento disponibile.'; return; }
+            status.textContent = '';
+            const rows = muscleLoadRows.filter(r => r.group === group);
+            const today = loadDay(new Date());
+            const week = loadMonday(today), month = new Date(today.getFullYear(), today.getMonth(), 1);
+            const inRange = (start, end) => rows.filter(r => r.date >= loadKey(start) && r.date <= loadKey(end));
+            const stats = list => ({volume:list.reduce((v,r) => v+r.volumeKg,0), sets:list.reduce((v,r) => v+r.sets,0), incomplete:list.reduce((v,r) => v+r.incompleteSets,0), sessions:new Set(list.map(r => r.activityId)).size});
+            const previousWeek = loadAdd(week,-7);
+            const previousMonth = new Date(today.getFullYear(),today.getMonth()-1,1);
+            const previousMonthEnd = new Date(today.getFullYear(),today.getMonth(),0);
+            const comparableMonthEnd = new Date(previousMonth.getFullYear(),previousMonth.getMonth(),Math.min(today.getDate(),previousMonthEnd.getDate()));
+            [[ 'Settimana corrente', week, previousWeek, loadAdd(previousWeek, (today.getDay()+6)%7)],
+             [ 'Mese corrente', month, previousMonth, comparableMonthEnd ]].forEach(([label,start,prevStart,prevEnd]) => {
+                const current = stats(inRange(start,today)), previous = stats(inRange(prevStart,prevEnd));
+                const box = document.createElement('div'); box.style.cssText = 'flex:1; min-width:220px; padding:1rem; background:rgba(255,255,255,.05); border-radius:8px;';
+                const change = previous.volume ? `${current.volume >= previous.volume ? '+' : ''}${loadNumber((current.volume/previous.volume-1)*100)}%` : 'n.d.';
+                box.textContent = `${label} (${loadDate(start)}–${loadDate(today)}): ${loadNumber(current.volume)} kg · ${current.sets} serie · ${current.sessions} sessioni. Confronto ${loadDate(prevStart)}–${loadDate(prevEnd)}: ${loadNumber(previous.volume)} kg (${change}). Serie senza peso o ripetizioni validi: ${current.incomplete}.`;
+                summary.appendChild(box);
+            });
+            const monthly = document.getElementById('muscleLoadPeriod').value === 'month';
+            const periods = [];
+            for (let i = 11; i >= 0; i--) {
+                const start = monthly ? new Date(today.getFullYear(),today.getMonth()-i,1) : loadAdd(week,-7*i);
+                const end = monthly ? new Date(start.getFullYear(),start.getMonth()+1,0) : loadAdd(start,6);
+                periods.push({start,end,volume:stats(inRange(start,end)).volume});
+            }
+            if (typeof Chart !== 'undefined') muscleLoadChart = new Chart(document.getElementById('muscleLoadChart'), {
+                type:'bar', data:{labels:periods.map(p => monthly ? p.start.toLocaleDateString('it-IT',{month:'short',year:'numeric'}) : loadDate(p.start)), datasets:[{label:'Volume (kg)',data:periods.map(p => p.volume),backgroundColor:muscleGroupColors[group] || '#3b82f6'}]},
+                options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}}}
+            });
+            const selectedStart = monthly ? month : week;
+            const totals = new Map();
+            inRange(selectedStart,today).forEach(r => totals.set(r.exercise,(totals.get(r.exercise)||0)+r.volumeKg));
+            const title = document.createElement('strong'); title.textContent = `Esercizi nel ${monthly ? 'mese' : 'periodo settimanale'} corrente`; exercises.appendChild(title);
+            const list = document.createElement('ul');
+            [...totals.entries()].sort((a,b) => b[1]-a[1]).forEach(([name, volume]) => { const item = document.createElement('li'); item.textContent = `${name}: ${loadNumber(volume)} kg`; list.appendChild(item); });
+            if (!totals.size) { const item = document.createElement('li'); item.textContent = 'Nessun esercizio nel periodo.'; list.appendChild(item); }
+            exercises.appendChild(list);
+        }
 
         function toggleWeeklyTrendChart() {
             const el = document.getElementById("weeklyTrendChartCollapsible");
@@ -6924,6 +7569,7 @@
                 if (activeTabBtn) {
                     const id = activeTabBtn.id;
                     if (id.includes("Workout") || id.includes("bNavWorkout")) fetchWorkoutData(true);
+                    else if (id.includes("Cycling") || id.includes("bNavCycling")) fetchCyclingData();
                     else if (id.includes("Health") || id.includes("bNavHealth")) fetchHealthData();
                     else if (id.includes("Renpho") || id.includes("bNavRenpho")) fetchRenphoData();
                     else if (id.includes("Garmin") || id.includes("bNavGarmin")) fetchDatabaseData();
@@ -6986,6 +7632,10 @@
             <button class="bottom-nav-item active" id="bNavGarmin" onclick="switchTab('garmin')">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                 <span>Garmin</span>
+            </button>
+            <button class="bottom-nav-item" id="bNavCycling" onclick="switchTab('cycling')">
+                <span>🚴</span>
+                <span>Ciclismo</span>
             </button>
             <button class="bottom-nav-item" id="bNavHealth" onclick="switchTab('health')">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>

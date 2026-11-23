@@ -19,4 +19,6 @@ databaseChangeLog:
       file: db/changelog/migrations/009-create-sync-audit-logs-table.yaml
   - include:
       file: db/changelog/migrations/010-add-totp-algorithm.yaml
+  - include:
+      file: db/changelog/migrations/011-create-cycling-workouts.yaml
 

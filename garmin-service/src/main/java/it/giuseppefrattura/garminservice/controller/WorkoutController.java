@@ -56,6 +56,16 @@ public class WorkoutController {
         return ResponseEntity.ok(service.getWorkoutHistory());
     }
 
+    /** Returns session-level muscle load for calendar-based aggregation. */
+    @GetMapping("/muscle-load")
+    public ResponseEntity<Object> muscleLoad(@RequestParam("from") java.time.LocalDate from,
+                                             @RequestParam("to") java.time.LocalDate to) {
+        if (from.isAfter(to) || from.plusYears(2).isBefore(to)) {
+            return ResponseEntity.badRequest().body(Map.of(KEY_STATUS, "error", KEY_DETAIL, "Intervallo non valido (massimo due anni)"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(service.getMuscleLoad(from, to)));
+    }
+
     /**
      * Returns performance progression metrics for a specific exercise over time.
      */

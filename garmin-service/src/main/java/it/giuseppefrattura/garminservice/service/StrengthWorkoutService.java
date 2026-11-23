@@ -479,6 +479,59 @@ public class StrengthWorkoutService {
         updateSetDetails(setId, customName, null, null, null, false);
     }
 
+    /** One entry per exercise and session, retaining incomplete sets for reporting. */
+    public record MuscleLoadEntry(LocalDate date, Long activityId, String group, String exercise,
+                                  int sets, int incompleteSets, double volumeKg) {}
+
+    public List<MuscleLoadEntry> getMuscleLoad(LocalDate from, LocalDate to) {
+        List<MuscleLoadEntry> result = new ArrayList<>();
+        for (StrengthWorkout workout : workoutRepository.findAllByWorkoutDateBetweenOrderByWorkoutDateDescWorkoutTimeDesc(from, to)) {
+            accumulateMuscleLoad(workout, from, to, result);
+        }
+        return result;
+    }
+
+    private void accumulateMuscleLoad(StrengthWorkout workout, LocalDate from, LocalDate to,
+                                      List<MuscleLoadEntry> result) {
+        LocalDate date = workout.getWorkoutDate();
+        if (date == null || date.isBefore(from) || date.isAfter(to)) {
+            return;
+        }
+        Map<String, Map<String, double[]>> groups = new LinkedHashMap<>();
+        List<StrengthWorkoutSet> sets = workout.getSets() != null ? workout.getSets() : List.of();
+        for (StrengthWorkoutSet set : sets) {
+            accumulateSetLoad(set, groups);
+        }
+        groups.forEach((group, exercises) -> exercises.forEach((name, values) -> result.add(
+                new MuscleLoadEntry(date, workout.getActivityId(), group, name,
+                        (int) values[0], (int) values[1], Math.round(values[2] * 100.0) / 100.0))));
+    }
+
+    private void accumulateSetLoad(StrengthWorkoutSet set, Map<String, Map<String, double[]>> groups) {
+        String group = resolveMuscleGroup(set);
+        String name = resolveExerciseLabel(set);
+        double[] values = groups.computeIfAbsent(group, k -> new LinkedHashMap<>())
+                .computeIfAbsent(name, k -> new double[3]);
+        values[0]++;
+        boolean validWeight = set.getWeightKg() != null && set.getWeightKg().signum() > 0;
+        boolean validReps = set.getReps() != null && set.getReps() > 0;
+        if (validWeight && validReps) {
+            values[2] += set.getWeightKg().doubleValue() * set.getReps();
+        } else {
+            values[1]++;
+        }
+    }
+
+    private static String resolveExerciseLabel(StrengthWorkoutSet set) {
+        if (set.getExerciseName() != null && !set.getExerciseName().isBlank()) {
+            return set.getExerciseName();
+        }
+        if (set.getOriginalExerciseName() != null && !set.getOriginalExerciseName().isBlank()) {
+            return set.getOriginalExerciseName();
+        }
+        return "Esercizio senza nome";
+    }
+
     /**
      * Retrieve weekly training volume aggregated by muscle group.
      */

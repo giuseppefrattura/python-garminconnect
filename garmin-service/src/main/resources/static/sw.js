@@ -3,7 +3,7 @@
 // Version: 1.0.0
 // ============================================================================
 
-const STATIC_CACHE_NAME = 'garminfit-static-v2';
+const STATIC_CACHE_NAME = 'garminfit-static-v3';
 const API_CACHE_NAME = 'garminfit-api-v1';
 
 const STATIC_ASSETS = [
@@ -92,7 +92,27 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Static Assets & Fonts & Scripts: Cache-First / Stale-While-Revalidate
+    // 2. HTML Navigation & Root Dashboard: Network-First with Cache Fallback
+    if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+        event.respondWith(
+            fetch(request)
+                .then((networkResponse) => {
+                    if (networkResponse && networkResponse.status === 200) {
+                        const clonedResponse = networkResponse.clone();
+                        caches.open(STATIC_CACHE_NAME).then((cache) => {
+                            cache.put(request, clonedResponse);
+                        });
+                    }
+                    return networkResponse;
+                })
+                .catch(async () => {
+                    return (await caches.match(request)) || (await caches.match('/index.html'));
+                })
+        );
+        return;
+    }
+
+    // 3. Static Assets & Fonts & Scripts: Cache-First / Stale-While-Revalidate
     event.respondWith(
         caches.match(request).then((cachedResponse) => {
             const fetchPromise = fetch(request).then((networkResponse) => {

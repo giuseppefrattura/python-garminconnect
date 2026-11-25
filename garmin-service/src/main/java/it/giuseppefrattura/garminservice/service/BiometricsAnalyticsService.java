@@ -4,6 +4,7 @@ import it.giuseppefrattura.garminservice.model.StrengthWorkout;
 import it.giuseppefrattura.garminservice.repository.StrengthWorkoutRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
@@ -32,6 +33,7 @@ public class BiometricsAnalyticsService {
 
     private record BodyCompositionSnapshot(Double weightKg, Double bodyFatPct, Double ffmKg) {}
 
+    @Autowired
     public BiometricsAnalyticsService(
             @Value("${garmin.renpho.url:http://renpho-service:8082}") String renphoServiceUrl,
             PersonalRecordService personalRecordService,

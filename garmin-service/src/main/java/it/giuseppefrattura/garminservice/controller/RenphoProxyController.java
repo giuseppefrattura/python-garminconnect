@@ -2,6 +2,7 @@ package it.giuseppefrattura.garminservice.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -44,6 +45,7 @@ public class RenphoProxyController {
     private final String renphoServiceUrl;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    @Autowired
     public RenphoProxyController(
             @Value("${garmin.renpho.url:http://renpho-service:8082}") String renphoServiceUrl) {
         this.renphoServiceUrl = renphoServiceUrl;

@@ -13,9 +13,11 @@ OpenAPI JSON: GET /openapi.json
 import hashlib
 import logging
 import os
+import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from typing import Any
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Security, status
@@ -63,6 +65,11 @@ class InMemoryCache:
 
     def set(self, key: str, value):
         with self.lock:
+            if len(self.cache) > 200:
+                now = time.time()
+                expired = [k for k, (exp, _) in self.cache.items() if now > exp]
+                for k in expired:
+                    del self.cache[k]
             expiry = time.time() + self.ttl
             self.cache[key] = (expiry, value)
 
@@ -77,14 +84,31 @@ _cache = InMemoryCache(ttl_seconds=3600)
 API_KEY_NAME = "X-API-Key"
 api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
 
+DESC_BYPASS_CACHE = "Bypass cache and force refresh"
+DESC_DATE_YYYY_MM_DD = "Date (YYYY-MM-DD)"
+DESC_SERVICE_UNAVAILABLE = "API authentication or Garmin Connect authentication unavailable"
+LOG_CACHE_HIT = "Cache hit for key: %s"
+
 
 def verify_api_key(api_key: str = Security(api_key_header)):
-    """Verify X-API-Key header against GARMIN_API_KEY env var if set."""
+    """Verify X-API-Key header against GARMIN_API_KEY env var.
+
+    API key auth is mandatory outside of explicit development mode.
+    Set GARMIN_ALLOW_INSECURE_DEV=1 to bypass in local dev only.
+    """
     expected_key = os.getenv("GARMIN_API_KEY")
+    allow_insecure_dev = os.getenv("GARMIN_ALLOW_INSECURE_DEV", "").lower() in ("1", "true", "yes")
+
     if not expected_key or not expected_key.strip():
-        # Security is bypassed if no API key is configured
-        return
-    if api_key != expected_key:
+        if allow_insecure_dev:
+            log.warning("GARMIN_API_KEY unset and GARMIN_ALLOW_INSECURE_DEV=1: API auth BYPASSED (dev only).")
+            return
+        log.error("GARMIN_API_KEY is not configured. Refusing to start in production mode.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Server is not configured for API authentication. Set GARMIN_API_KEY.",
+        )
+    if not secrets.compare_digest(api_key or "", expected_key):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing API Key",
@@ -123,7 +147,10 @@ def _authenticate(force: bool = False) -> Garmin:
         GarminConnectAuthenticationError,
         GarminConnectConnectionError,
     ) as exc:
-        log.error("Garmin authentication failed: %s", exc)
+        # Tracebacks help diagnosis, but upstream exception messages may contain
+        # request URLs or other account data. Do not log the original message.
+        log.exception("Garmin authentication failed (%s)", type(exc).__name__,
+                      exc_info=(RuntimeError, RuntimeError("Upstream authentication error"), exc.__traceback__))
         raise RuntimeError(
             "Garmin authentication failed. Run demo.py first to store tokens."
         ) from exc
@@ -217,18 +244,19 @@ async def health():
     summary="List recent activities",
     tags=["Activities"],
     dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
 )
 async def get_activities(
     start: int = Query(0, description="Start index"),
     limit: int = Query(30, description="Max activities to return"),
-    bypass_cache: bool = Query(False, description="Bypass cache and force refresh"),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
 ):
     """Return a list of recent activities from Garmin Connect."""
     cache_key = f"activities:{start}:{limit}"
     if not bypass_cache:
         cached_val = _cache.get(cache_key)
         if cached_val is not None:
-            log.info("Cache hit for key: %s", cache_key)
+            log.info(LOG_CACHE_HIT, cache_key)
             return cached_val
 
     val = _call_with_reauth(lambda api: api.get_activities(start, limit))
@@ -241,19 +269,20 @@ async def get_activities(
     summary="Activities by date range",
     tags=["Activities"],
     dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
 )
 async def get_activities_by_date(
     start: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end: str = Query(..., description="End date (YYYY-MM-DD)"),
     activity_type: str = Query("", description="Activity type filter (e.g. 'running')"),
-    bypass_cache: bool = Query(False, description="Bypass cache and force refresh"),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
 ):
     """Return activities within a date range, optionally filtered by type."""
     cache_key = f"activities_by_date:{start}:{end}:{activity_type}"
     if not bypass_cache:
         cached_val = _cache.get(cache_key)
         if cached_val is not None:
-            log.info("Cache hit for key: %s", cache_key)
+            log.info(LOG_CACHE_HIT, cache_key)
             return cached_val
 
     val = _call_with_reauth(
@@ -268,17 +297,18 @@ async def get_activities_by_date(
     summary="Exercise sets for an activity",
     tags=["Activities"],
     dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
 )
 async def get_exercise_sets(
     activity_id: int,
-    bypass_cache: bool = Query(False, description="Bypass cache and force refresh"),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
 ):
     """Return exercise set details (sets, reps, weight) for a given activity."""
     cache_key = f"exercise_sets:{activity_id}"
     if not bypass_cache:
         cached_val = _cache.get(cache_key)
         if cached_val is not None:
-            log.info("Cache hit for key: %s", cache_key)
+            log.info(LOG_CACHE_HIT, cache_key)
             return cached_val
 
     val = _call_with_reauth(lambda api: api.get_activity_exercise_sets(activity_id))
@@ -291,20 +321,162 @@ async def get_exercise_sets(
     summary="HR zones for an activity",
     tags=["Activities"],
     dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
 )
 async def get_hr_zones(
     activity_id: int,
-    bypass_cache: bool = Query(False, description="Bypass cache and force refresh"),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
 ):
     """Return heart-rate zone time breakdown for a given activity."""
     cache_key = f"hr_zones:{activity_id}"
     if not bypass_cache:
         cached_val = _cache.get(cache_key)
         if cached_val is not None:
-            log.info("Cache hit for key: %s", cache_key)
+            log.info(LOG_CACHE_HIT, cache_key)
             return cached_val
 
     val = _call_with_reauth(lambda api: api.get_activity_hr_in_timezones(activity_id))
+    _cache.set(cache_key, val)
+    return val
+
+
+@app.get(
+    "/api/health/daily-summary",
+    summary="Daily aggregated health and recovery data",
+    tags=["Health"],
+    dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
+)
+async def get_daily_health_summary(
+    date: str = Query(..., description=DESC_DATE_YYYY_MM_DD),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
+):
+    """Return aggregated sleep, body battery, HRV, and stress data for a specific date."""
+    cache_key = f"daily_health_summary:{date}"
+    if not bypass_cache:
+        cached_val = _cache.get(cache_key)
+        if cached_val is not None:
+            log.info(LOG_CACHE_HIT, cache_key)
+            return cached_val
+
+    def _fetch_all(api: Garmin):
+        summary: dict[str, Any] = {"date": date, "sleep": None, "body_battery": None, "hrv": None, "stress": None}
+        try:
+            summary["sleep"] = api.get_sleep_data(date)
+        except Exception as e:
+            log.warning("Failed to fetch sleep for %s: %s", date, e)
+
+        try:
+            bb = api.get_body_battery(date)
+            summary["body_battery"] = bb
+        except Exception as e:
+            log.warning("Failed to fetch body battery for %s: %s", date, e)
+
+        try:
+            summary["hrv"] = api.get_hrv_data(date)
+        except Exception as e:
+            log.warning("Failed to fetch HRV for %s: %s", date, e)
+
+        try:
+            summary["stress"] = api.get_all_day_stress(date)
+        except Exception as e:
+            log.warning("Failed to fetch stress for %s: %s", date, e)
+
+        return summary
+
+    val = _call_with_reauth(_fetch_all)
+    _cache.set(cache_key, val)
+    return val
+
+
+@app.get(
+    "/api/health/sleep",
+    summary="Sleep data for a date",
+    tags=["Health"],
+    dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
+)
+async def get_sleep_data(
+    date: str = Query(..., description=DESC_DATE_YYYY_MM_DD),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
+):
+    """Return detailed sleep data and sleep stages for a date."""
+    cache_key = f"sleep:{date}"
+    if not bypass_cache:
+        cached_val = _cache.get(cache_key)
+        if cached_val is not None:
+            return cached_val
+
+    val = _call_with_reauth(lambda api: api.get_sleep_data(date))
+    _cache.set(cache_key, val)
+    return val
+
+
+@app.get(
+    "/api/health/body-battery",
+    summary="Body Battery for a date",
+    tags=["Health"],
+    dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
+)
+async def get_body_battery(
+    date: str = Query(..., description=DESC_DATE_YYYY_MM_DD),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
+):
+    """Return Body Battery timeline and events for a date."""
+    cache_key = f"body_battery:{date}"
+    if not bypass_cache:
+        cached_val = _cache.get(cache_key)
+        if cached_val is not None:
+            return cached_val
+
+    val = _call_with_reauth(lambda api: api.get_body_battery(date))
+    _cache.set(cache_key, val)
+    return val
+
+
+@app.get(
+    "/api/health/hrv",
+    summary="HRV status and nightly data",
+    tags=["Health"],
+    dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
+)
+async def get_hrv_data(
+    date: str = Query(..., description=DESC_DATE_YYYY_MM_DD),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
+):
+    """Return Heart Rate Variability (HRV) metrics and baseline for a date."""
+    cache_key = f"hrv:{date}"
+    if not bypass_cache:
+        cached_val = _cache.get(cache_key)
+        if cached_val is not None:
+            return cached_val
+
+    val = _call_with_reauth(lambda api: api.get_hrv_data(date))
+    _cache.set(cache_key, val)
+    return val
+
+
+@app.get(
+    "/api/health/stress",
+    summary="All-day stress data",
+    tags=["Health"],
+    dependencies=[Security(verify_api_key)],
+    responses={503: {"description": DESC_SERVICE_UNAVAILABLE}},
+)
+async def get_stress_data(
+    date: str = Query(..., description=DESC_DATE_YYYY_MM_DD),
+    bypass_cache: bool = Query(False, description=DESC_BYPASS_CACHE),
+):
+    """Return all-day stress breakdown and metrics for a date."""
+    cache_key = f"stress:{date}"
+    if not bypass_cache:
+        cached_val = _cache.get(cache_key)
+        if cached_val is not None:
+            return cached_val
+
+    val = _call_with_reauth(lambda api: api.get_all_day_stress(date))
     _cache.set(cache_key, val)
     return val
 
@@ -314,6 +486,7 @@ async def get_hr_zones(
     summary="Clear the in-memory cache",
     tags=["System"],
     dependencies=[Security(verify_api_key)],
+    responses={503: {"description": "API authentication is not configured"}},
 )
 async def clear_cache():
     """Clear all cached entries."""

@@ -3,29 +3,48 @@ package it.giuseppefrattura.garminservice.service;
 import it.giuseppefrattura.garminservice.client.GarminProxyClient;
 import it.giuseppefrattura.garminservice.dto.ActivityDto;
 import it.giuseppefrattura.garminservice.dto.ActivityDto.ActivityTypeDto;
+import it.giuseppefrattura.garminservice.dto.ApiResponse;
 import it.giuseppefrattura.garminservice.dto.ExerciseSetsResponse;
 import it.giuseppefrattura.garminservice.dto.ExerciseSetsResponse.ExerciseDto;
 import it.giuseppefrattura.garminservice.dto.ExerciseSetsResponse.ExerciseSetDto;
-import org.junit.jupiter.api.BeforeEach;
+import it.giuseppefrattura.garminservice.dto.LastStrengthWorkoutDto;
+import it.giuseppefrattura.garminservice.dto.ProgressionPointDto;
+import it.giuseppefrattura.garminservice.model.StrengthWorkout;
+import it.giuseppefrattura.garminservice.model.StrengthWorkoutSet;
+import it.giuseppefrattura.garminservice.repository.StrengthWorkoutRepository;
+import it.giuseppefrattura.garminservice.repository.StrengthWorkoutSetRepository;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@SuppressWarnings("null")
 class StrengthWorkoutServiceTest {
 
     @Mock
     private GarminProxyClient proxy;
+
+    @Mock
+    private StrengthWorkoutRepository workoutRepository;
+
+    @Mock
+    private StrengthWorkoutSetRepository setRepository;
+
+    @Mock
+    private PersonalRecordService personalRecordService;
 
     @InjectMocks
     private StrengthWorkoutService service;
@@ -33,13 +52,7 @@ class StrengthWorkoutServiceTest {
     private ActivityDto strengthActivity(long id, String name) {
         return new ActivityDto(id, name,
                 new ActivityTypeDto("strength_training"),
-                "2024-01-15 09:00:00", 1800.0, 250, 120, 155, 2.1, 3.5);
-    }
-
-    private ActivityDto runningActivity(long id, String name) {
-        return new ActivityDto(id, name,
-                new ActivityTypeDto("running"),
-                "2024-01-15 08:00:00", 3600.0, 500, 145, 175, 3.0, 1.0);
+                "2026-05-27 10:26:04", 1800.0, 250, 94, 135, 0.6, 0.3);
     }
 
     private ExerciseSetDto activeSet(String category, String name, int reps, double weightGrams) {
@@ -47,291 +60,232 @@ class StrengthWorkoutServiceTest {
                 List.of(new ExerciseDto(category, name)));
     }
 
-    private ExerciseSetDto restSet() {
-        return new ExerciseSetDto("REST", null, null, null);
+    @Test
+    @DisplayName("syncStrengthWorkouts incrementally saves unsaved workouts")
+    void syncStrengthWorkoutsIncrementallySaves() {
+        when(proxy.getActivities(0, 10)).thenReturn(List.of(
+                strengthActivity(1L, "Session 1"),
+                strengthActivity(2L, "Session 2")
+        ));
+        // Workout 1 already exists, workout 2 is new
+        when(workoutRepository.existsByActivityId(1L)).thenReturn(true);
+        when(workoutRepository.existsByActivityId(2L)).thenReturn(false);
+
+        when(proxy.getExerciseSets(2L)).thenReturn(new ExerciseSetsResponse(List.of(
+                activeSet("BENCH_PRESS", "bench_press", 10, 80000.0) // 80 kg
+        )));
+
+        int synced = service.syncStrengthWorkouts(10);
+
+        assertEquals(1, synced);
+        verify(workoutRepository, times(1)).save(any(StrengthWorkout.class));
     }
 
-    @Nested
-    @DisplayName("Happy path")
-    class HappyPath {
+    @Test
+    @DisplayName("getLastStrengthWorkout reads latest from DB and calculates volume")
+    void getLastStrengthWorkoutReadsFromDb() {
+        StrengthWorkout workout = new StrengthWorkout();
+        workout.setActivityId(123L);
+        workout.setActivityName("Workout Test");
+        workout.setWorkoutDate(LocalDate.of(2026, 5, 27));
+        workout.setWorkoutTime(LocalTime.of(10, 26, 4));
+        workout.setDurationSeconds(1800);
+        workout.setCalories(250);
 
-        @Test
-        @DisplayName("Returns latest strength workout with sets and volume")
-        void returnsStrengthWorkoutWithSetsAndVolume() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(
-                    runningActivity(1, "Morning Run"),
-                    strengthActivity(2, "Chest Day")
-            ));
-            when(proxy.getExerciseSets(2)).thenReturn(new ExerciseSetsResponse(List.of(
-                    activeSet("BENCH_PRESS", "bench_press", 10, 80000.0),  // 80 kg
-                    restSet(),
-                    activeSet("BENCH_PRESS", "bench_press", 8, 80000.0)   // 80 kg
-            )));
+        StrengthWorkoutSet set = new StrengthWorkoutSet(workout, 1, "Bench Press", "Bench Press", 10, BigDecimal.valueOf(80.0));
+        set.setId(10L);
+        workout.addSet(set);
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
+        when(workoutRepository.findFirstByOrderByWorkoutDateDescWorkoutTimeDesc()).thenReturn(Optional.of(workout));
 
-            assertEquals("success", result.get("status"));
+        ApiResponse<LastStrengthWorkoutDto> result = service.getLastStrengthWorkout();
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            assertEquals(2L, data.get("activityId"));
-            assertEquals("Chest Day", data.get("activityName"));
-            assertEquals("00:30:00", data.get("duration"));
+        assertEquals("success", result.status());
+        LastStrengthWorkoutDto data = result.data();
+        assertEquals("Workout Test", data.activityName());
+        assertEquals("2026-05-27 10:26:04", data.startTimeLocal());
+        assertEquals("00:30:00", data.duration());
 
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> sets = (List<Map<String, Object>>) data.get("sets");
-            assertEquals(2, sets.size(), "REST sets should be filtered out");
+        assertEquals(1, data.sets().size());
+        LastStrengthWorkoutDto.WorkoutSetDto setDto = data.sets().get(0);
+        assertEquals(10L, setDto.setId());
+        assertEquals("Bench Press", setDto.exercise());
+        assertEquals(10, setDto.reps());
+        assertEquals(80.0, setDto.weightKg());
+        assertFalse(setDto.isPr());
+        assertTrue(setDto.prTypes().isEmpty());
 
-            // Set numbering should be sequential (no gaps from REST filtering)
-            assertEquals(1, sets.get(0).get("setNumber"));
-            assertEquals(2, sets.get(1).get("setNumber"));
-
-            // Weight conversion: 80000 grams / 1000 = 80.0 kg
-            assertEquals(80.0, sets.get(0).get("weightKg"));
-
-            @SuppressWarnings("unchecked")
-            Map<String, Double> volume = (Map<String, Double>) data.get("volumeByMuscleGroup");
-            // 10*80 + 8*80 = 1440 kg total volume
-            assertEquals(1440.0, volume.get("Chest"));
-        }
-
-        @Test
-        @DisplayName("Finds strength activity even when typeKey contains 'training'")
-        void findsActivityByTrainingKeyword() {
-            ActivityDto trainingActivity = new ActivityDto(5L, "Gym Session",
-                    new ActivityTypeDto("other_training"),
-                    "2024-01-15 09:00:00", 1800.0, 200, 110, 140, 1.5, 2.0);
-
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(trainingActivity));
-            when(proxy.getExerciseSets(5)).thenReturn(new ExerciseSetsResponse(List.of()));
-
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
-            assertEquals("success", result.get("status"));
-        }
+        assertEquals(800.0, data.volumeByMuscleGroup().get("Chest"));
     }
 
-    @Nested
-    @DisplayName("No strength activity found")
-    class NoStrengthActivity {
+    @Test
+    @DisplayName("getLastStrengthWorkout returns typed error when database is empty")
+    void getLastStrengthWorkoutReturnsErrorWhenEmpty() {
+        when(workoutRepository.findFirstByOrderByWorkoutDateDescWorkoutTimeDesc()).thenReturn(Optional.empty());
 
-        @Test
-        @DisplayName("Returns error when no strength activity in last 30")
-        void returnsErrorWhenNoStrength() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(
-                    runningActivity(1, "Run 1"),
-                    runningActivity(2, "Run 2")
-            ));
+        ApiResponse<LastStrengthWorkoutDto> result = service.getLastStrengthWorkout();
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
-
-            assertEquals("error", result.get("status"));
-            assertTrue(result.get("detail").toString().contains("No strength training"));
-        }
-
-        @Test
-        @DisplayName("Returns error when activity list is empty")
-        void returnsErrorWhenEmpty() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of());
-
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
-            assertEquals("error", result.get("status"));
-        }
+        assertTrue(result.isError());
+        assertNull(result.data());
+        assertNotNull(result.detail());
     }
 
-    @Nested
-    @DisplayName("Weight conversion")
-    class WeightConversion {
+    @Test
+    @DisplayName("updateSetDetails saves customized name, muscleGroup, weightKg, reps and applies batch update")
+    void updateSetDetailsModifiesRecord() {
+        StrengthWorkout workout = new StrengthWorkout();
+        StrengthWorkoutSet set1 = new StrengthWorkoutSet(workout, 1, "Unknown", "Unknown", 10, BigDecimal.valueOf(80.0));
+        set1.setId(10L);
+        StrengthWorkoutSet set2 = new StrengthWorkoutSet(workout, 2, "Unknown", "Unknown", 10, BigDecimal.valueOf(80.0));
+        set2.setId(11L);
+        workout.addSet(set1);
+        workout.addSet(set2);
 
-        @Test
-        @DisplayName("Converts weight from milligrams to kilograms")
-        void convertsMilligramsToKg() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Test")));
-            when(proxy.getExerciseSets(1)).thenReturn(new ExerciseSetsResponse(List.of(
-                    activeSet("SQUAT", "squat", 5, 120000.0)  // 120 kg
-            )));
+        when(setRepository.findById(10L)).thenReturn(Optional.of(set1));
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
+        // Update single set with custom name and explicit muscle group
+        service.updateSetDetails(10L, "Panca Piana", "Chest", 85.5, 12, false);
+        assertEquals("Panca Piana", set1.getExerciseName());
+        assertEquals("Chest", set1.getMuscleGroup());
+        assertEquals(BigDecimal.valueOf(85.5), set1.getWeightKg());
+        assertEquals(12, set1.getReps());
+        verify(setRepository, times(1)).save(set1);
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> sets = (List<Map<String, Object>>) data.get("sets");
-
-            assertEquals(120.0, sets.get(0).get("weightKg"));
-        }
-
-        @Test
-        @DisplayName("Handles zero weight gracefully")
-        void handlesZeroWeight() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Test")));
-            when(proxy.getExerciseSets(1)).thenReturn(new ExerciseSetsResponse(List.of(
-                    activeSet("PLANK", "plank", 1, 0.0)
-            )));
-
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> sets = (List<Map<String, Object>>) data.get("sets");
-
-            assertEquals(0.0, sets.get(0).get("weightKg"));
-
-            // Zero weight → no volume contribution
-            @SuppressWarnings("unchecked")
-            Map<String, Double> volume = (Map<String, Double>) data.get("volumeByMuscleGroup");
-            assertFalse(volume.containsKey("Core"), "Zero-weight exercise should not contribute volume");
-        }
+        // Batch update all matching sets
+        service.updateSetDetails(10L, "Panca Piana", "Chest", 90.0, 8, true);
+        assertEquals("Panca Piana", set2.getExerciseName());
+        assertEquals("Chest", set2.getMuscleGroup());
+        assertEquals(BigDecimal.valueOf(90.0), set1.getWeightKg());
+        assertEquals(8, set1.getReps());
     }
 
-    @Nested
-    @DisplayName("Muscle group mapping")
-    class MuscleGroupMapping {
+    @Test
+    @DisplayName("resolveMuscleGroup properly detects muscle group from custom name or explicit group")
+    void resolveMuscleGroupInfersCorrectly() {
+        StrengthWorkoutSet set1 = new StrengthWorkoutSet(null, 1, "Unknown", "Lat Machine", null, 10, BigDecimal.valueOf(60.0));
+        assertEquals("Back", service.resolveMuscleGroup(set1));
 
-        @Test
-        @DisplayName("Maps known Garmin categories to human-readable groups")
-        void mapsKnownCategories() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Full Body")));
-            when(proxy.getExerciseSets(1)).thenReturn(new ExerciseSetsResponse(List.of(
-                    activeSet("BENCH_PRESS", "bench_press", 10, 50000.0),
-                    activeSet("SQUAT", "squat", 10, 100000.0),
-                    activeSet("BICEP_CURL", "bicep_curl", 12, 15000.0),
-                    activeSet("DEADLIFT", "deadlift", 5, 140000.0)
-            )));
+        StrengthWorkoutSet set2 = new StrengthWorkoutSet(null, 2, "Unknown", "Squat", null, 10, BigDecimal.valueOf(100.0));
+        assertEquals("Legs", service.resolveMuscleGroup(set2));
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
+        StrengthWorkoutSet set3 = new StrengthWorkoutSet(null, 3, "Unknown", "Military Press", null, 10, BigDecimal.valueOf(40.0));
+        assertEquals("Shoulders", service.resolveMuscleGroup(set3));
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            Map<String, Double> volume = (Map<String, Double>) data.get("volumeByMuscleGroup");
-
-            assertTrue(volume.containsKey("Chest"));
-            assertTrue(volume.containsKey("Legs"));
-            assertTrue(volume.containsKey("Biceps"));
-            assertTrue(volume.containsKey("Back/Legs (Posterior Chain)"));
-        }
-
-        @Test
-        @DisplayName("Falls back to title-cased category for unknown categories")
-        void fallsBackForUnknownCategory() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Test")));
-            when(proxy.getExerciseSets(1)).thenReturn(new ExerciseSetsResponse(List.of(
-                    activeSet("UNKNOWN_EXERCISE", "some_move", 10, 20000.0)
-            )));
-
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            Map<String, Double> volume = (Map<String, Double>) data.get("volumeByMuscleGroup");
-
-            // Unknown category → title-cased: "Unknown Exercise"
-            assertTrue(volume.containsKey("Unknown Exercise"));
-        }
-
-        @Test
-        @DisplayName("Volume is sorted descending by value")
-        void volumeSortedDescending() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Test")));
-            when(proxy.getExerciseSets(1)).thenReturn(new ExerciseSetsResponse(List.of(
-                    activeSet("BICEP_CURL", "bicep_curl", 10, 10000.0),     // 100 volume
-                    activeSet("BENCH_PRESS", "bench_press", 10, 80000.0),   // 800 volume
-                    activeSet("SQUAT", "squat", 10, 100000.0)               // 1000 volume
-            )));
-
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            Map<String, Double> volume = (Map<String, Double>) data.get("volumeByMuscleGroup");
-
-            // LinkedHashMap preserves insertion order → check descending
-            List<Double> values = List.copyOf(volume.values());
-            assertEquals(List.of(1000.0, 800.0, 100.0), values);
-        }
+        // Explicit override
+        StrengthWorkoutSet set4 = new StrengthWorkoutSet(null, 4, "Unknown", "Dip", "Triceps", 10, BigDecimal.valueOf(20.0));
+        assertEquals("Triceps", service.resolveMuscleGroup(set4));
     }
 
-    @Nested
-    @DisplayName("Edge cases")
-    class EdgeCases {
+    @Test
+    @DisplayName("getWorkoutHistory aggregates weekly volume by muscle group")
+    void getWorkoutHistoryGroupsByWeek() {
+        StrengthWorkout workout = new StrengthWorkout();
+        workout.setWorkoutDate(LocalDate.of(2026, 6, 1)); // Monday
+        workout.setWorkoutTime(LocalTime.of(10, 0));
+        
+        StrengthWorkoutSet set = new StrengthWorkoutSet(workout, 1, "Unknown", "Panca Piana", "Chest", 10, BigDecimal.valueOf(80.0));
+        workout.addSet(set);
 
-        @Test
-        @DisplayName("Handles null exercise sets response gracefully")
-        void handlesNullExerciseSets() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Test")));
-            when(proxy.getExerciseSets(1)).thenReturn(null);
+        when(workoutRepository.findAllByOrderByWorkoutDateDescWorkoutTimeDesc()).thenReturn(List.of(workout));
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
-            assertEquals("success", result.get("status"));
+        ApiResponse<Map<String, Map<String, Double>>> result = service.getWorkoutHistory();
+        assertEquals("success", result.status());
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            List<?> sets = (List<?>) data.get("sets");
-            assertTrue(sets.isEmpty());
-        }
+        Map<String, Map<String, Double>> data = result.data();
+        assertTrue(data.containsKey("2026-06-01"));
+        assertEquals(800.0, data.get("2026-06-01").get("Chest"));
+    }
 
-        @Test
-        @DisplayName("Handles proxy exception during exercise sets fetch")
-        void handlesProxyException() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Test")));
-            when(proxy.getExerciseSets(1)).thenThrow(new RuntimeException("Connection refused"));
+    @Test
+    @DisplayName("getExerciseProgression calculates max weight and 1RM progression curve")
+    void getExerciseProgressionPlotsCurve() {
+        StrengthWorkout w1 = new StrengthWorkout();
+        w1.setWorkoutDate(LocalDate.of(2026, 5, 20));
+        w1.setWorkoutTime(LocalTime.of(10, 0));
+        // 10 reps @ 80kg -> 1RM = 80 * (1 + 10/30) = 106.7kg
+        StrengthWorkoutSet set1 = new StrengthWorkoutSet(w1, 1, "Bench Press", "Bench Press", 10, BigDecimal.valueOf(80.0));
+        w1.addSet(set1);
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
+        StrengthWorkout w2 = new StrengthWorkout();
+        w2.setWorkoutDate(LocalDate.of(2026, 5, 27));
+        w2.setWorkoutTime(LocalTime.of(10, 0));
+        // 5 reps @ 90kg -> 1RM via Brzycki = 90 / (1.0278 - 0.0278*5) = 90 / 0.8888 = ~101.3kg
+        StrengthWorkoutSet set2 = new StrengthWorkoutSet(w2, 1, "Bench Press", "Panca Piana", 5, BigDecimal.valueOf(90.0));
+        w2.addSet(set2);
 
-            // Should still return success with empty sets (exception is caught)
-            assertEquals("success", result.get("status"));
+        when(workoutRepository.findAllByOrderByWorkoutDateDescWorkoutTimeDesc()).thenReturn(List.of(w2, w1));
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            List<?> sets = (List<?>) data.get("sets");
-            assertTrue(sets.isEmpty());
-        }
+        ApiResponse<List<ProgressionPointDto>> result = service.getExerciseProgression("Panca Piana"); // query by custom name
+        assertEquals("success", result.status());
 
-        @Test
-        @DisplayName("Sets with no exercises list still get exercise name from category")
-        void setsWithEmptyExercisesList() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Test")));
-            when(proxy.getExerciseSets(1)).thenReturn(new ExerciseSetsResponse(List.of(
-                    new ExerciseSetDto("ACTIVE", 10, 50000.0, List.of())
-            )));
+        List<ProgressionPointDto> data = result.data();
+        assertEquals(1, data.size(), "Should only match the w2 session where the custom name was 'Panca Piana'");
+        assertEquals("2026-05-27", data.get(0).date());
+        assertEquals(90.0, data.get(0).maxWeightKg());
+        assertEquals(101.3, data.get(0).estimated1RM());
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
+        // Match original name
+        ApiResponse<List<ProgressionPointDto>> result2 = service.getExerciseProgression("Bench Press");
+        assertEquals(1, result2.data().size(), "Should only match the w1 session where the name was 'Bench Press'");
+    }
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> sets = (List<Map<String, Object>>) data.get("sets");
+    @Test
+    @DisplayName("getExerciseProgression returns typed error for blank exercise name")
+    void getExerciseProgressionReturnsErrorForBlankName() {
+        ApiResponse<List<ProgressionPointDto>> result = service.getExerciseProgression("   ");
 
-            assertEquals(1, sets.size());
-            assertEquals("Unknown Exercise", sets.get(0).get("exercise"));
-        }
+        assertTrue(result.isError());
+        assertNull(result.data());
+        assertNotNull(result.detail());
+        verifyNoInteractions(workoutRepository);
+    }
 
-        @Test
-        @DisplayName("General stats include all expected fields")
-        void generalStatsFields() {
-            when(proxy.getActivities(0, 30)).thenReturn(List.of(strengthActivity(1, "Chest Day")));
-            when(proxy.getExerciseSets(1)).thenReturn(new ExerciseSetsResponse(List.of()));
+    @Test
+    @DisplayName("getMuscleLoad aggregates completed sets, volumeKg, and incomplete sets per group and exercise")
+    void getMuscleLoadAggregatesVolumeAndIncompleteSets() {
+        LocalDate from = LocalDate.of(2026, 11, 1);
+        LocalDate to = LocalDate.of(2026, 11, 30);
 
-            Map<String, Object> result = service.getLastStrengthWorkout(30);
+        StrengthWorkout inRange = new StrengthWorkout();
+        inRange.setActivityId(501L);
+        inRange.setWorkoutDate(LocalDate.of(2026, 11, 15));
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> data = (Map<String, Object>) result.get("data");
+        StrengthWorkoutSet bench1 = new StrengthWorkoutSet(inRange, 1, "BENCH_PRESS", "Panca Piana", "Chest", 10, BigDecimal.valueOf(80.0));
+        StrengthWorkoutSet bench2 = new StrengthWorkoutSet(inRange, 2, "BENCH_PRESS", "Panca Piana", "Chest", 8, BigDecimal.valueOf(85.0));
+        StrengthWorkoutSet incomplete = new StrengthWorkoutSet(inRange, 3, "PUSH_UP", "", "Chest", 12, BigDecimal.ZERO);
+        inRange.addSet(bench1);
+        inRange.addSet(bench2);
+        inRange.addSet(incomplete);
 
-            assertEquals(1L, data.get("activityId"));
-            assertEquals("Chest Day", data.get("activityName"));
-            assertEquals("2024-01-15 09:00:00", data.get("startTimeLocal"));
-            assertEquals("00:30:00", data.get("duration"));
-            assertEquals(1800.0, data.get("durationSeconds"));
-            assertEquals(250, data.get("calories"));
-            assertEquals(120, data.get("averageHR"));
-            assertEquals(155, data.get("maxHR"));
-            assertEquals(2.1, data.get("aerobicTrainingEffect"));
-            assertEquals(3.5, data.get("anaerobicTrainingEffect"));
-        }
+        StrengthWorkout outOfRange = new StrengthWorkout();
+        outOfRange.setActivityId(502L);
+        outOfRange.setWorkoutDate(LocalDate.of(2026, 10, 20));
+        outOfRange.addSet(new StrengthWorkoutSet(outOfRange, 1, "SQUAT", "Squat", "Legs", 5, BigDecimal.valueOf(100.0)));
+
+        when(workoutRepository.findAllByWorkoutDateBetweenOrderByWorkoutDateDescWorkoutTimeDesc(from, to))
+                .thenReturn(List.of(inRange, outOfRange));
+
+        List<StrengthWorkoutService.MuscleLoadEntry> entries = service.getMuscleLoad(from, to);
+
+        assertEquals(2, entries.size());
+
+        StrengthWorkoutService.MuscleLoadEntry benchEntry = entries.stream()
+                .filter(e -> "Panca Piana".equals(e.exercise()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(LocalDate.of(2026, 11, 15), benchEntry.date());
+        assertEquals(501L, benchEntry.activityId());
+        assertEquals("Chest", benchEntry.group());
+        assertEquals(2, benchEntry.sets());
+        assertEquals(0, benchEntry.incompleteSets());
+        assertEquals(1480.0, benchEntry.volumeKg());
+
+        StrengthWorkoutService.MuscleLoadEntry pushUpEntry = entries.stream()
+                .filter(e -> "PUSH_UP".equals(e.exercise()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, pushUpEntry.sets());
+        assertEquals(1, pushUpEntry.incompleteSets());
+        assertEquals(0.0, pushUpEntry.volumeKg());
     }
 }

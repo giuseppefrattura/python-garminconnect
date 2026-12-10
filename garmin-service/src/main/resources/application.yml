@@ -5,6 +5,10 @@ spring:
   application:
     name: garmin-service
 
+  security:
+    user:
+      name: ${DASHBOARD_USER:}
+      password: ${DASHBOARD_PASSWORD:}
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:garmin}
     username: ${DB_USER:postgres}
@@ -35,8 +39,14 @@ management:
     health:
       show-details: always
 
+# Metrics scraping security
+monitoring:
+  metrics-token: ${METRICS_BEARER_TOKEN:}
+
 # Custom config
 garmin:
+  personal:
+    api-key: ${GARMIN_APY_KEY:}
   proxy:
     base-url: ${GARMIN_PROXY_URL:http://localhost:8080}
     api-key: ${GARMIN_API_KEY:}
@@ -46,6 +56,16 @@ garmin:
     default-days: ${HR_ZONES_DEFAULT_DAYS:10}
   workouts:
     search-limit: ${WORKOUTS_SEARCH_LIMIT:30}
+  renpho:
+    url: ${RENPHO_SERVICE_URL:http://renpho-service:8082}
+  strava:
+    base-url: ${STRAVA_BASE_URL:https://www.strava.com}
+    client-id: ${STRAVA_CLIENT_ID:}
+    client-secret: ${STRAVA_CLIENT_SECRET:}
+    refresh-token: ${STRAVA_REFRESH_TOKEN:}
+  cycling:
+    default-days: ${CYCLING_DEFAULT_DAYS:30}
+    default-ftp: ${CYCLING_DEFAULT_FTP:200}
 
 # Logging
 logging:

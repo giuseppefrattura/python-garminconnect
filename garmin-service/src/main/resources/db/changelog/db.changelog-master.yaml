@@ -1,3 +1,24 @@
 databaseChangeLog:
   - include:
       file: db/changelog/migrations/001-create-running-hr-zones.yaml
+  - include:
+      file: db/changelog/migrations/002-create-exercise-name-mapping.yaml
+  - include:
+      file: db/changelog/migrations/003-create-strength-workouts.yaml
+  - include:
+      file: db/changelog/migrations/004-add-performance-indexes.yaml
+  - include:
+      file: db/changelog/migrations/005-add-muscle-group-to-set.yaml
+  - include:
+      file: db/changelog/migrations/006-create-exercise-personal-record.yaml
+  - include:
+      file: db/changelog/migrations/007-create-daily-health-metrics.yaml
+  - include:
+      file: db/changelog/migrations/008-create-users-table.yaml
+  - include:
+      file: db/changelog/migrations/009-create-sync-audit-logs-table.yaml
+  - include:
+      file: db/changelog/migrations/010-add-totp-algorithm.yaml
+  - include:
+      file: db/changelog/migrations/011-create-cycling-workouts.yaml
+

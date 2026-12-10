@@ -2,8 +2,6 @@ services:
   garmin-proxy:
     build: ./garmin-proxy
     container_name: garmin-proxy
-    ports:
-      - "8080:8080"
     environment:
       - GARMINTOKENS=/tokens
       - GARMIN_API_KEY=${GARMIN_API_KEY:-secret-garmin-key-123}
@@ -14,7 +12,7 @@ services:
       retries: 3
       start_period: 10s
     volumes:
-      - ~/.garminconnect:/tokens:ro
+      - ~/.garminconnect:/tokens
     restart: unless-stopped
 
   garmin-service:
@@ -23,13 +21,22 @@ services:
     ports:
       - "8081:8081"
     environment:
+      - GARMIN_APY_KEY=${GARMIN_APY_KEY:-}
       - GARMIN_PROXY_URL=http://garmin-proxy:8080
       - GARMIN_API_KEY=${GARMIN_API_KEY:-secret-garmin-key-123}
       - DB_HOST=${DB_HOST:-localhost}
       - DB_PORT=${DB_PORT:-5432}
       - DB_NAME=${DB_NAME:-garmin}
       - DB_USER=${DB_USER:-postgres}
-      - DB_PASSWORD=${DB_PASSWORD:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}
+      - DASHBOARD_USER=${DASHBOARD_USER:?DASHBOARD_USER must be set}
+      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:?DASHBOARD_PASSWORD must be set}
+      - RENPHO_SERVICE_URL=http://renpho-service:8082
+      - STRAVA_CLIENT_ID=${STRAVA_CLIENT_ID:-}
+      - STRAVA_CLIENT_SECRET=${STRAVA_CLIENT_SECRET:-}
+      - STRAVA_REFRESH_TOKEN=${STRAVA_REFRESH_TOKEN:-}
+      - CYCLING_DEFAULT_FTP=${CYCLING_DEFAULT_FTP:-200}
+      - CYCLING_DEFAULT_DAYS=${CYCLING_DEFAULT_DAYS:-30}
     depends_on:
       garmin-proxy:
         condition: service_healthy
@@ -51,7 +58,5 @@ services:
       - DB_NAME=${DB_NAME:-garmin}
       - DB_USER=${DB_USER:-postgres}
       - DB_PASSWORD=${DB_PASSWORD:-postgres}
-    ports:
-      - "8082:8082"
     restart: unless-stopped
 

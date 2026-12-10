@@ -16,51 +16,48 @@ import java.util.Map;
  * <p>
  * Returns a uniform JSON error envelope:
  * {@code {"status": "error", "detail": "..."}}
+ * <p>
+ * Internal exception messages are NEVER echoed to clients: that risks leaking
+ * proxy URLs, header values, or stack details. They are logged server-side only.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String KEY_STATUS = "status";
+    private static final String KEY_DETAIL = "detail";
+    private static final String STATUS_ERROR = "error";
 
-    /**
-     * Garmin proxy is unreachable (after retry exhaustion).
-     */
     @ExceptionHandler(ResourceAccessException.class)
     public ResponseEntity<Map<String, Object>> handleProxyUnreachable(ResourceAccessException ex) {
         log.error("Garmin proxy unreachable: {}", ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.BAD_GATEWAY)
                 .body(Map.of(
-                        "status", "error",
-                        "detail", "Garmin proxy is unreachable. Please try again later."
+                        KEY_STATUS, STATUS_ERROR,
+                        KEY_DETAIL, "Garmin proxy is unreachable. Please try again later."
                 ));
     }
 
-    /**
-     * Other HTTP errors from the proxy (4xx/5xx responses).
-     */
     @ExceptionHandler(RestClientException.class)
     public ResponseEntity<Map<String, Object>> handleRestClientError(RestClientException ex) {
         log.error("Garmin proxy request failed: {}", ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.BAD_GATEWAY)
                 .body(Map.of(
-                        "status", "error",
-                        "detail", "Garmin proxy request failed: " + ex.getMessage()
+                        KEY_STATUS, STATUS_ERROR,
+                        KEY_DETAIL, "Upstream Garmin proxy request failed. Please try again later."
                 ));
     }
 
-    /**
-     * Catch-all for any unhandled exception.
-     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGenericError(Exception ex) {
         log.error("Unexpected error: {}", ex.getMessage(), ex);
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of(
-                        "status", "error",
-                        "detail", "An unexpected error occurred. Please contact support."
+                        KEY_STATUS, STATUS_ERROR,
+                        KEY_DETAIL, "An unexpected error occurred. Please contact support."
                 ));
     }
 }

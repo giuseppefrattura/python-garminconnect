@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+@SuppressWarnings("null")
 class RunHrZoneServiceTest {
 
     @Mock
@@ -32,6 +33,9 @@ class RunHrZoneServiceTest {
 
     @Mock
     private RunningHrZoneRepository repository;
+
+    @Mock
+    private StrengthWorkoutService strengthWorkoutService;
 
     @InjectMocks
     private RunHrZoneService service;

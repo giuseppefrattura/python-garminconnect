@@ -169,11 +169,6 @@ DB_PASSWORD=tua_password_postgres
 DASHBOARD_USER=admin
 DASHBOARD_PASSWORD=tua_password_admin
 
-# --- OAuth2 Login Google (Opzionale) ---
-GOOGLE_CLIENT_ID=tuo-google-client-id
-GOOGLE_CLIENT_SECRET=tuo-google-client-secret
-GOOGLE_ALLOWED_SUBJECT=identificativo-sub-del-tuo-account-google
-
 # --- Strava & Ciclismo (Opzionale) ---
 STRAVA_CLIENT_ID=tuo-strava-client-id
 STRAVA_CLIENT_SECRET=tuo-strava-client-secret
@@ -304,11 +299,3 @@ Creare una chiave personale su Garmin Connect Web e impostare `GARMIN_APY_KEY`
 nel file `.env`, quindi riavviare `garmin-service`. Questa variabile è diversa
 da `GARMIN_API_KEY`, usata per la comunicazione interna fra i servizi. La scheda
 richiede una connessione a Garmin e non salva le risposte nella cache offline.
-
-### Configurare l'accesso Google
-
-1. In Google Cloud configura la schermata di consenso OAuth e crea un client OAuth di tipo applicazione web. Aggiungi tra gli URI di reindirizzamento autorizzati `http://localhost:8081/login/oauth2/code/google` per lo sviluppo e, per la produzione, `https://<dominio-pubblico>/login/oauth2/code/google`. Usa l'indirizzo effettivo con cui è raggiungibile la dashboard.
-2. Imposta `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` nell'ambiente del servizio. Configura `GOOGLE_ALLOWED_SUBJECT` con il claim `sub` dell'ID token verificato del proprio account Google, ottenuto tramite un flusso OpenID Connect fidato. È un identificativo numerico stabile, non l'indirizzo email. Se è vuoto o diverso, l'accesso Google viene rifiutato.
-3. Riavvia il servizio e seleziona Google nella pagina di login. Se l'app OAuth è in modalità test, aggiungi l'account tra gli utenti di test nella console Google.
-
-L'accesso Google autorizzato usa gli stessi dati condivisi della dashboard; non crea un utente locale e non abilita il TOTP locale. Proteggi l'account Google con la verifica in due passaggi.

@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.lang.NonNull;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -56,18 +55,6 @@ public class SecurityConfig {
     private final CustomUserDetailsService userDetailsService;
     private final TotpAuthenticationProvider authenticationProvider;
     private final CustomMetricsService customMetricsService;
-    private final GoogleOidcUserService googleOidcUserService;
-    private final ClientRegistrationRepository clientRegistrationRepository;
-
-    public SecurityConfig(ApiKeyFilter apiKeyFilter,
-                          RateLimitingFilter rateLimitingFilter,
-                          MetricsAuthFilter metricsAuthFilter,
-                          CustomUserDetailsService userDetailsService,
-                          TotpAuthenticationProvider authenticationProvider,
-                          Optional<CustomMetricsService> customMetricsServiceOpt) {
-        this(apiKeyFilter, rateLimitingFilter, metricsAuthFilter, userDetailsService,
-                authenticationProvider, customMetricsServiceOpt, Optional.empty(), Optional.empty());
-    }
 
     @Autowired
     public SecurityConfig(ApiKeyFilter apiKeyFilter,
@@ -75,9 +62,7 @@ public class SecurityConfig {
                           MetricsAuthFilter metricsAuthFilter,
                           CustomUserDetailsService userDetailsService,
                           TotpAuthenticationProvider authenticationProvider,
-                          Optional<CustomMetricsService> customMetricsServiceOpt,
-                          Optional<GoogleOidcUserService> googleOidcUserServiceOpt,
-                          Optional<ClientRegistrationRepository> clientRegistrationRepositoryOpt) {
+                          Optional<CustomMetricsService> customMetricsServiceOpt) {
         this.apiKeyFilter = apiKeyFilter;
         this.rateLimitingFilter = rateLimitingFilter;
         this.metricsAuthFilter = metricsAuthFilter;
@@ -85,10 +70,6 @@ public class SecurityConfig {
         this.authenticationProvider = authenticationProvider;
         this.customMetricsService = (customMetricsServiceOpt != null && customMetricsServiceOpt.isPresent())
                 ? customMetricsServiceOpt.get() : null;
-        this.googleOidcUserService = (googleOidcUserServiceOpt != null && googleOidcUserServiceOpt.isPresent())
-                ? googleOidcUserServiceOpt.get() : null;
-        this.clientRegistrationRepository = (clientRegistrationRepositoryOpt != null && clientRegistrationRepositoryOpt.isPresent())
-                ? clientRegistrationRepositoryOpt.get() : null;
     }
 
     @Bean
@@ -163,15 +144,6 @@ public class SecurityConfig {
                 .deleteCookies("JSESSIONID", "XSRF-TOKEN")
                 .permitAll()
             );
-
-        if (googleOidcUserService != null && clientRegistrationRepository != null) {
-            http.oauth2Login(oauth -> oauth
-                .userInfoEndpoint(info -> info.oidcUserService(googleOidcUserService))
-                .loginPage(LOGIN_URL)
-                .defaultSuccessUrl("/", true)
-                .failureUrl(LOGIN_FAILURE_URL)
-            );
-        }
 
         // Add rate limiting filter, API key filter, metrics auth filter, and eager CSRF cookie filter
         http.addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class);

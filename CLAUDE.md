@@ -14,7 +14,7 @@ docker-compose.yml
 │     ├── controller/      REST endpoints + static PWA dashboard
 │     ├── service/         business logic (HR zones, strength, biometrics, PRs)
 │     ├── client/          GarminProxyClient (RestClient + @Retryable)
-│     ├── security/        Spring Security: form login + OAuth2 (Google/Apple),
+│     ├── security/        Spring Security: form login (username/password),
 │     │                    ApiKeyFilter, RateLimitingFilter, TOTP 2FA
 │     ├── scheduler/       GarminSyncScheduler (daily 3 AM sync cron)
 │     ├── model/           JPA entities

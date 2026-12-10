@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
@@ -83,7 +84,9 @@ class CsrfSecurityIntegrationTest {
     }
 
     @Test void oauthRoutesCannotAuthenticate() throws Exception {
-        mvc.perform(get("/oauth2/authorization/google")).andExpect(status().isFound());
+        mvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrlPattern("**/login"));
         mvc.perform(post("/login/oauth2/code/apple").param("code", "untrusted-code").param("state", "untrusted-state"))
                 .andExpect(status().isForbidden());
     }

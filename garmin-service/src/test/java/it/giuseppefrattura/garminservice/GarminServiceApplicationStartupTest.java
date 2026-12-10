@@ -37,6 +37,8 @@ class GarminServiceApplicationStartupTest {
         ResponseEntity<String> login = restTemplate.getForEntity("/login.html", String.class);
         assertEquals(HttpStatus.OK, login.getStatusCode());
         assertNotNull(login.getBody());
-        assertTrue(login.getBody().contains("/oauth2/authorization/google"));
+        assertTrue(login.getBody().contains("action=\"/login\""));
+        assertFalse(login.getBody().contains("/oauth2/authorization/google"));
+        assertFalse(login.getBody().contains("btn-sso"));
     }
 }

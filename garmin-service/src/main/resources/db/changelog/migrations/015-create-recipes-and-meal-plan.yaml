@@ -1,0 +1,169 @@
+databaseChangeLog:
+  - changeSet:
+      id: 015-create-saved-recipes
+      author: giuseppefrattura
+      comment: "Create saved_recipes table for reusable recipes and macro templates"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: saved_recipes
+      changes:
+        - createTable:
+            tableName: saved_recipes
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category
+                  type: VARCHAR(30)
+                  defaultValue: "LUNCH"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: servings
+                  type: INTEGER
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serving_grams
+                  type: NUMERIC(7,1)
+                  defaultValueNumeric: 100
+                  constraints:
+                    nullable: false
+              - column:
+                  name: calories_kcal
+                  type: NUMERIC(7,1)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: protein_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: carbs_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fat_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fiber_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+              - column:
+                  name: ingredients
+                  type: VARCHAR(1500)
+              - column:
+                  name: instructions
+                  type: VARCHAR(1500)
+              - column:
+                  name: favorite
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+  - changeSet:
+      id: 015-create-meal-plan-entries
+      author: giuseppefrattura
+      comment: "Create meal_plan_entries table for dynamic weekly meal planning"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: meal_plan_entries
+      changes:
+        - createTable:
+            tableName: meal_plan_entries
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: day_of_week
+                  type: VARCHAR(15)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: meal_type
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: VARCHAR(200)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: recipe_id
+                  type: BIGINT
+              - column:
+                  name: serving_grams
+                  type: NUMERIC(7,1)
+                  defaultValueNumeric: 100
+              - column:
+                  name: calories_kcal
+                  type: NUMERIC(7,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: protein_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: carbs_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fat_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ingredients
+                  type: VARCHAR(1000)
+              - column:
+                  name: notes
+                  type: VARCHAR(400)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+        - createIndex:
+            indexName: idx_meal_plan_entries_day
+            tableName: meal_plan_entries
+            columns:
+              - column:
+                  name: day_of_week

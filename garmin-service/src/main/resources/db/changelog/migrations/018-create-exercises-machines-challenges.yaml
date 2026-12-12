@@ -1,0 +1,105 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-create-gym-machines
+      author: giuseppefrattura
+      comment: "Create gym_machines table"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: gym_machines
+      changes:
+        - createTable:
+            tableName: gym_machines
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: muscle_group
+                  type: VARCHAR(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: seat_setting
+                  type: VARCHAR(60)
+              - column:
+                  name: pin_setting
+                  type: VARCHAR(60)
+              - column:
+                  name: default_weight_kg
+                  type: NUMERIC(6,2)
+              - column:
+                  name: notes
+                  type: VARCHAR(400)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+  - changeSet:
+      id: 018-create-fitness-challenges
+      author: giuseppefrattura
+      comment: "Create fitness_challenges table"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: fitness_challenges
+      changes:
+        - createTable:
+            tableName: fitness_challenges
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: metric_type
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_value
+                  type: NUMERIC(9,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: manual_progress
+                  type: NUMERIC(9,2)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: start_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: end_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notes
+                  type: VARCHAR(400)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP

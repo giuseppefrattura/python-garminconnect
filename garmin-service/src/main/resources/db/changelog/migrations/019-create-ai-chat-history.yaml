@@ -1,0 +1,45 @@
+databaseChangeLog:
+  - changeSet:
+      id: 019-create-ai-chat-messages
+      author: giuseppefrattura
+      comment: "Create ai_chat_messages table for AI assistant history"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: ai_chat_messages
+      changes:
+        - createTable:
+            tableName: ai_chat_messages
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: role
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: coach_mode
+                  type: VARCHAR(30)
+                  defaultValue: "GENERAL"
+              - column:
+                  name: content
+                  type: VARCHAR(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+        - createIndex:
+            indexName: idx_ai_chat_messages_created
+            tableName: ai_chat_messages
+            columns:
+              - column:
+                  name: created_at

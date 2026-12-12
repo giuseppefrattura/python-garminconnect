@@ -1,0 +1,75 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-create-body-measurements
+      author: giuseppefrattura
+      comment: "Create body_measurements table for body circumferences, weight, blood pressure, and checkup schedule"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: body_measurements
+      changes:
+        - createTable:
+            tableName: body_measurements
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: measurement_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_body_measurements_date
+              - column:
+                  name: arm_cm
+                  type: NUMERIC(5,1)
+              - column:
+                  name: chest_cm
+                  type: NUMERIC(5,1)
+              - column:
+                  name: abdomen_cm
+                  type: NUMERIC(5,1)
+              - column:
+                  name: hips_cm
+                  type: NUMERIC(5,1)
+              - column:
+                  name: upper_thigh_cm
+                  type: NUMERIC(5,1)
+              - column:
+                  name: mid_thigh_cm
+                  type: NUMERIC(5,1)
+              - column:
+                  name: calf_cm
+                  type: NUMERIC(5,1)
+              - column:
+                  name: weight_kg
+                  type: NUMERIC(6,3)
+              - column:
+                  name: blood_pressure
+                  type: VARCHAR(30)
+              - column:
+                  name: checkup_time
+                  type: VARCHAR(10)
+              - column:
+                  name: notes
+                  type: VARCHAR(500)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+        - createIndex:
+            indexName: idx_body_measurements_date
+            tableName: body_measurements
+            columns:
+              - column:
+                  name: measurement_date

@@ -21,4 +21,20 @@ databaseChangeLog:
       file: db/changelog/migrations/010-add-totp-algorithm.yaml
   - include:
       file: db/changelog/migrations/011-create-cycling-workouts.yaml
+  - include:
+      file: db/changelog/migrations/012-create-body-measurements.yaml
+  - include:
+      file: db/changelog/migrations/013-create-nutrition-diary.yaml
+  - include:
+      file: db/changelog/migrations/014-create-supplements.yaml
+  - include:
+      file: db/changelog/migrations/015-create-recipes-and-meal-plan.yaml
+  - include:
+      file: db/changelog/migrations/016-create-running-gear-goals-vo2.yaml
+  - include:
+      file: db/changelog/migrations/017-create-workout-presets-and-plates.yaml
+  - include:
+      file: db/changelog/migrations/018-create-exercises-machines-challenges.yaml
+  - include:
+      file: db/changelog/migrations/019-create-ai-chat-history.yaml
 

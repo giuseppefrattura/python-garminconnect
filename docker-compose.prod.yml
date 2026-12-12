@@ -53,6 +53,11 @@ services:
       - STRAVA_REFRESH_TOKEN=${STRAVA_REFRESH_TOKEN:-}
       - CYCLING_DEFAULT_FTP=${CYCLING_DEFAULT_FTP:-200}
       - CYCLING_DEFAULT_DAYS=${CYCLING_DEFAULT_DAYS:-30}
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - AI_BASE_URL=${AI_BASE_URL:-}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - AI_MODEL=${AI_MODEL:-}
+      - MCP_ENABLED=${MCP_ENABLED:-true}
     depends_on:
       garmin-proxy:
         condition: service_healthy

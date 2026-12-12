@@ -1,0 +1,162 @@
+databaseChangeLog:
+  - changeSet:
+      id: 013-create-nutrition-goals
+      author: giuseppefrattura
+      comment: "Create nutrition_goals table for daily calorie, macro, fiber, and water targets"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: nutrition_goals
+      changes:
+        - createTable:
+            tableName: nutrition_goals
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: effective_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_nutrition_goals_effective_date
+              - column:
+                  name: calories_kcal
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: protein_g
+                  type: NUMERIC(6,1)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: carbs_g
+                  type: NUMERIC(6,1)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fat_g
+                  type: NUMERIC(6,1)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fiber_g
+                  type: NUMERIC(5,1)
+              - column:
+                  name: water_ml
+                  type: INTEGER
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+  - changeSet:
+      id: 013-create-food-log-entries
+      author: giuseppefrattura
+      comment: "Create food_log_entries table for daily nutrition diary"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: food_log_entries
+      changes:
+        - createTable:
+            tableName: food_log_entries
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: entry_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: meal_type
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: food_name
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: brand
+                  type: VARCHAR(150)
+              - column:
+                  name: barcode
+                  type: VARCHAR(64)
+              - column:
+                  name: source
+                  type: VARCHAR(30)
+                  defaultValue: "MANUAL"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serving_grams
+                  type: NUMERIC(7,1)
+                  defaultValueNumeric: 100
+                  constraints:
+                    nullable: false
+              - column:
+                  name: calories_kcal
+                  type: NUMERIC(7,1)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: protein_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: carbs_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fat_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: fiber_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+              - column:
+                  name: sugar_g
+                  type: NUMERIC(6,1)
+                  defaultValueNumeric: 0
+              - column:
+                  name: sodium_mg
+                  type: NUMERIC(7,1)
+                  defaultValueNumeric: 0
+              - column:
+                  name: allergens
+                  type: VARCHAR(255)
+              - column:
+                  name: notes
+                  type: VARCHAR(500)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+        - createIndex:
+            indexName: idx_food_log_entries_date
+            tableName: food_log_entries
+            columns:
+              - column:
+                  name: entry_date

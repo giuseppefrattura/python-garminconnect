@@ -66,6 +66,17 @@ garmin:
   cycling:
     default-days: ${CYCLING_DEFAULT_DAYS:30}
     default-ftp: ${CYCLING_DEFAULT_FTP:200}
+  nutrition:
+    openfoodfacts-url: ${OPENFOODFACTS_URL:https://world.openfoodfacts.org}
+  weather:
+    openmeteo-url: ${OPENMETEO_URL:https://archive-api.open-meteo.com}
+  ai:
+    provider: ${AI_PROVIDER:}
+    base-url: ${AI_BASE_URL:}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:}
+  mcp:
+    enabled: ${MCP_ENABLED:true}
 
 # Logging
 logging:

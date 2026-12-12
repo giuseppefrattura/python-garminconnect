@@ -1,0 +1,79 @@
+databaseChangeLog:
+  - changeSet:
+      id: 017-create-workout-presets
+      author: giuseppefrattura
+      comment: "Create workout_presets table"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: workout_presets
+      changes:
+        - createTable:
+            tableName: workout_presets
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: VARCHAR(400)
+              - column:
+                  name: rest_seconds
+                  type: INTEGER
+                  defaultValueNumeric: 90
+                  constraints:
+                    nullable: false
+              - column:
+                  name: exercises_json
+                  type: VARCHAR(4000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+  - changeSet:
+      id: 017-create-plate-inventory
+      author: giuseppefrattura
+      comment: "Create plate_inventory table"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: plate_inventory
+      changes:
+        - createTable:
+            tableName: plate_inventory
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: barbell_weight_kg
+                  type: NUMERIC(5,2)
+                  defaultValueNumeric: 20.0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: plates_json
+                  type: VARCHAR(2000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP

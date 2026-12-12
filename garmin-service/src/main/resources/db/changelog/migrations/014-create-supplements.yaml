@@ -1,0 +1,131 @@
+databaseChangeLog:
+  - changeSet:
+      id: 014-create-supplements
+      author: giuseppefrattura
+      comment: "Create supplements catalog table"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: supplements
+      changes:
+        - createTable:
+            tableName: supplements
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: brand
+                  type: VARCHAR(120)
+              - column:
+                  name: dosage_amount
+                  type: NUMERIC(8,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dosage_unit
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: timing
+                  type: VARCHAR(40)
+                  defaultValue: "MORNING"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: daily_target_doses
+                  type: INTEGER
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notes
+                  type: VARCHAR(400)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+  - changeSet:
+      id: 014-create-supplement-logs
+      author: giuseppefrattura
+      comment: "Create supplement_logs table for daily supplement intake"
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: supplement_logs
+      changes:
+        - createTable:
+            tableName: supplement_logs
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: supplement_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_supplement_logs_supplement
+                    references: supplements(id)
+                    deleteCascade: true
+              - column:
+                  name: log_date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: taken_time
+                  type: VARCHAR(10)
+              - column:
+                  name: dosage_amount
+                  type: NUMERIC(8,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: dosage_unit
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notes
+                  type: VARCHAR(300)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: CURRENT_TIMESTAMP
+        - createIndex:
+            indexName: idx_supplement_logs_date
+            tableName: supplement_logs
+            columns:
+              - column:
+                  name: log_date
+        - createIndex:
+            indexName: idx_supplement_logs_supp_date
+            tableName: supplement_logs
+            columns:
+              - column:
+                  name: supplement_id
+              - column:
+                  name: log_date
